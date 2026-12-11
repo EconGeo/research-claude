@@ -474,6 +474,9 @@ def critic_context(root: Path, reg, critic: str) -> int:
     print(f"critic-context: {f.relative_to(root)}"); return 0
 
 
+NOT_RETRO_FIX = ("add a design: block to the manuscript front matter and have the author sign it in chat "
+                 "(`approve design sign`, core rule 13)")
+
 def design_state(root: Path, ms: Path, text: Optional[str] = None) -> Tuple[str, str]:
     h = dsb.design_hash(ms.read_text() if text is None else text)
     bad = ("CHANGED", "design_lock.json unreadable — restore it from git or ask the author")
@@ -516,7 +519,7 @@ def design_check_problems(root: Path, text: str) -> List[str]:
 def design_cmd(root: Path, a) -> int:
     ms = declared_manuscript(root); text = ms.read_text(); st, why = design_state(root, ms)
     if a.op == "status":
-        print(f"design: {st} — {why}"); return 0 if st in ("SIGNED", "NOT-RETROFITTED") else 1
+        print(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")); return 0 if st == "SIGNED" else 1
     if a.op == "seed-amendment":
         if not all((a.date, a.field, a.old, a.new, a.reason)):
             sys.exit("usage: design seed-amendment --date YYYY-MM-DD --field F --old O --new N --reason R")
@@ -677,7 +680,7 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
         return True, "no-source: clean (INV-19)"
     if t == "design-lock":
         st, why = design_state(root, ctx.ms)
-        return st in ("SIGNED", "NOT-RETROFITTED"), f"design-lock: {st} — {why}"
+        return st == "SIGNED", f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
     if t == "ledger-closed":
         import findings_ledger as fl
         b = fl.blocking(root / fl.LEDGER_REL, ctx.agent or "")
@@ -1032,17 +1035,15 @@ def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: s
     tmp_rel = tmp.relative_to(root).as_posix()
     probs: List[str] = list(oversize or []); warns: List[str] = []
     st, why = design_state(root, ms, text)
-    if st not in ("SIGNED", "NOT-RETROFITTED"): probs.append(f"design: {st} — {why}")
-    # A paper with no design: block is not retrofitted: the prose gate and the cold-render receipt
-    # turn on at the retrofit (author ruling 2026-09-28: papers fix prose findings on their own
-    # schedule), so here they warn. Design state, structure, staging and staleness hold for every paper.
-    retrofitted = st != "NOT-RETROFITTED"
+    if st != "SIGNED": probs.append(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
+    # A manuscript with no design: block FAILS (author ruling 2026-12-11, superseding the 2026-09-28
+    # ruling for the design block): the prose check and the cold-render receipt apply in full.
     if (root / fp_rel).exists() and _git(root, "diff", "--quiet", "--", fp_rel)[0] == 1:
         probs.append(f"unstaged changes to {fp_rel} — stage {fp_rel} (the render wrote it; it is committed with the manuscript)")
     rc, out = run_script(root, "prose_number_check.py", tmp_rel)
     if rc != 0:
         msg = "prose: prose_number_check.py " + ("not linked" if rc is None else f"exit {rc}") + ("" if rc is None else "\n" + out.rstrip().replace(tmp.name, ms.name))
-        (probs if retrofitted else warns).append(msg if retrofitted else "WARN (not retrofitted) " + msg)
+        probs.append(msg)
     rc, out = run_script(root, "quarto_structure_check.py", tmp_rel)
     if rc != 0: probs.append("structure: quarto_structure_check.py " + ("not linked" if rc is None else f"exit {rc}") + ("" if rc is None else "\n" + out.rstrip().replace(tmp.name, ms.name)))
     rc, out = run_script(root, "source_check.py", tmp_rel, "--root", str(root))
@@ -1051,7 +1052,7 @@ def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: s
             if line.startswith("source-check:"): warns.append("WARN " + line)
     rc, head_text = _git(root, "show", f"HEAD:{ms_rel}")
     changed = rc != 0 or chunk_code(head_text) != chunk_code(text)
-    if changed and retrofitted:
+    if changed:
         try: sha = json.loads((root / COLD_REL).read_text()).get("chunk_sha256")   # an old receipt has none: no match
         except (OSError, ValueError, AttributeError): sha = None
         if not sha or sha != chunk_sha256(text):

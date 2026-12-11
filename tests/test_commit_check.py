@@ -119,15 +119,20 @@ class TestCommitCheck(CommitCase):
         self.commit_plain(MS, FP, msg="unretrofit")
         self.assertIn("NOT-RETROFITTED", run("design", "status", root=self.t)[1])
 
-    def test_not_retrofitted_chunk_change_needs_no_cold_render(self):
-        self.unretrofit(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("cold render", out)
+    def test_not_retrofitted_fails_and_names_the_fix(self):
+        # Author ruling 2026-12-11 (supersedes 2026-09-28 for the design block).
+        self.unretrofit(); self.prose(); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out)
+        self.assertIn("design: NOT-RETROFITTED", out); self.assertIn("approve design sign", out)
 
-    def test_not_retrofitted_prose_literal_warns_only(self):
-        # Author ruling 2026-09-28: unretrofitted papers fix prose findings on their own schedule.
+    def test_not_retrofitted_chunk_change_needs_cold_render(self):
+        self.unretrofit(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("cold render", out)
+
+    def test_not_retrofitted_prose_literal_fails(self):
         self.unretrofit(); self.prose("The effect is 0.4372 percent."); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out)
-        self.assertIn("WARN (not retrofitted) prose:", out); self.assertNotIn("commit-check: prose", out)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out)
+        self.assertIn("commit-check: prose", out); self.assertNotIn("WARN (not retrofitted)", out)
 
     def test_not_retrofitted_structure_and_staging_still_gate(self):
         self.unretrofit(); self.prose("See @fig-nope.\n"); self.stage(MS)

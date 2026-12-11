@@ -87,9 +87,9 @@ class TestGitHooksPath(unittest.TestCase):
 
 class TestClaudeMdCaps(unittest.TestCase):
     """Task 13 (as released): a project CLAUDE.md over 60 lines, or one carrying design facts (a
-    dated treatment or event, a hypothesis line), FAILs once the paper is retrofitted — its
-    manuscript has a `design:` block — and WARNs before, so a re-link of an unretrofitted paper
-    stays green (author ruling 2026-09-28: papers fix findings on their own schedule)."""
+    dated treatment or event, a hypothesis line), FAILs for any paper with a manuscript
+    (author ruling 2026-12-11: no `design:` block fails; supersedes 2026-09-28) and WARNs only
+    when the paper has no manuscript yet."""
     DESIGN = "---\ntitle: T\ndesign:\n  hypotheses:\n    H1: {spec: m1}\n---\n\nBody.\n"
     PLAIN = "---\ntitle: T\n---\n\nBody.\n"
     def setUp(self):
@@ -110,17 +110,19 @@ class TestClaudeMdCaps(unittest.TestCase):
 
     def test_61_lines_fails_when_retrofitted(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 60, self.DESIGN).startswith("FAIL"))
-    def test_61_lines_warns_when_not_retrofitted(self):
+    def test_61_lines_fails_when_not_retrofitted(self):
         l = self.line("claude-md-size", "x\n" * 60, self.PLAIN)
-        self.assertTrue(l.startswith("WARN") and "design: block" in l, l)
+        self.assertTrue(l.startswith("FAIL") and "NOT-RETROFITTED" in l and "approve design sign" in l, l)
+    def test_61_lines_warns_with_no_manuscript(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 61).startswith("WARN"))   # no manuscript declared
     def test_60_lines_passes(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 59, self.DESIGN).startswith("PASS"))
     def test_treatment_date_fails_when_retrofitted(self):
         l = self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.DESIGN)
         self.assertTrue(l.startswith("FAIL") and "design:" in l, l)
-    def test_treatment_date_warns_when_not_retrofitted(self):
-        self.assertTrue(self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.PLAIN).startswith("WARN"))
+    def test_treatment_date_fails_when_not_retrofitted(self):
+        l = self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.PLAIN)
+        self.assertTrue(l.startswith("FAIL") and "NOT-RETROFITTED" in l, l)
     def test_hypothesis_line_fails_when_retrofitted(self):
         self.assertTrue(self.line("claude-md-design-facts", "# P\n- H1: prices fall\n", self.DESIGN).startswith("FAIL"))
     def test_clean_file_passes(self):

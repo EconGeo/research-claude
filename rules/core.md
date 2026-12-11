@@ -60,6 +60,8 @@ enforces; `[judgment]` marks one nothing checks.
     session run `pipeline.py design sign|unlock`. Every amendment is recorded in
     `quality_reports/design_amendments.csv` and disclosed by a `tbl-design-changes` chunk.
     Adjusting a model after seeing results is normal; recording it is what is required.
+    A manuscript with no `design:` block fails the gates (`design status`, the design-lock
+    predicate, commit-check, check_install) — author ruling 2026-12-11.
     `[hook: design-token, design-guard; script: design-lock predicate, commit-check]`
     - **The approval line** is a whole line of the author's own message, trimmed and
       case-insensitive, optionally ending in one `.`: exactly `approve design sign` (nothing

@@ -29,9 +29,17 @@ class DesignCase(unittest.TestCase):
     def status(self):
         return run("design", "status", root=self.t)
 
-    def test_not_retrofitted_passes(self):
+    def test_not_retrofitted_fails_and_names_the_fix(self):
+        # Author ruling 2026-12-11: no design: block fails (supersedes the 2026-09-28 ruling).
         self.ms.write_text("---\ntitle: x\n---\nbody\n")
-        rc, out = self.status(); self.assertEqual(rc, 0); self.assertIn("NOT-RETROFITTED", out)
+        rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("NOT-RETROFITTED", out)
+        self.assertIn("add a design: block", out); self.assertIn("approve design sign", out)
+    def test_pre_coder_and_writer_block_not_retrofitted(self):
+        self.ms.write_text("---\ntitle: x\n---\nbody\n")
+        for agent in ("coder", "writer"):
+            rc, out = run("pre", agent, root=self.t)
+            self.assertEqual(rc, 1, out); self.assertIn("design-lock: NOT-RETROFITTED", out)
+            self.assertIn("approve design sign", out)
     def test_unsigned_fails(self):
         rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("UNSIGNED", out)
     def test_sign_refused_without_token(self):
