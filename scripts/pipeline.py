@@ -1029,7 +1029,7 @@ def close_spec(root: Path, path: Path, a, row: Dict[str, str]) -> int:
         if loc.startswith("explorations/"):
             top = "/".join(loc.split()[0].rstrip(":,;").split("/")[:2])
             files = _git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", full)[1].split("\n")
-            if any(f.startswith(top.rstrip("/")) and f.endswith((".R", ".py", ".jl", ".qmd", ".Rmd")) for f in files):
+            if any(f.startswith(top.rstrip("/")) and f.endswith((".R", ".py", ".jl", ".qmd")) for f in files):
                 fl.set_status(path, a.id, "closed " + full[:7], a.guard); print(f"ledger: {a.id} -> closed {full[:7]}"); return 0
             print(f"ledger close: {full[:7]} changes no code under {top} — the finding is located in that exploration"); return 1
         if rc_new != 0 or (rc_old == 0 and _r_chunk_bodies(old) == _r_chunk_bodies(new)):
