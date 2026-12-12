@@ -175,6 +175,7 @@ agents:
     conditional: false
     writes:
       - quality_reports/strategy/
+      - quality_reports/memo_amendments/
 
   strategist-critic:
     role: critic
@@ -325,6 +326,8 @@ agents:
         producer: /analyze
       - type: render
       - type: design-lock
+      - type: model-sweep
+        producer: /review
     produces:
       - type: render
       - type: prose-check
@@ -520,6 +523,24 @@ agents:
     parallel_group: extraction
     requires: []
     produces: []
+    critic: none
+    escalation_target: user
+    component: none
+    quality_weight: 0
+    conditional: false
+    writes: []
+
+  # Read-only auditor for `/review --model-sweep` (core rule 19): one dispatch per group of models, the
+  # C1–C8 checklist, a report returned as text; the session saves it under quality_reports/audits/.
+  model-auditor:
+    role: infrastructure
+    kind: agent
+    parallel_group: audit
+    requires: []
+    produces:
+      - type: path
+        glob: quality_reports/audits/model_sweep_*_*.md
+        producer: /review
     critic: none
     escalation_target: user
     component: none

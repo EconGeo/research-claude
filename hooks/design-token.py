@@ -64,6 +64,12 @@ def main() -> int:
     op, reason = found
     if op == "sources":
         return sources_token(root, reason)
+    if op == "keep":
+        fid, words = tok.keep_parts(reason)
+        tok.issue(root, "keep", reason, None)
+        say(f"design-token: the author kept finding {fid} in this message, in their own words: {words!r}. The token is good "
+            f"for one `pipeline.py ledger keep {fid}` this turn; the ledger records those words verbatim.")
+        return 0
     ms = dsb.manuscript_path(root)
     tok.issue(root, op, reason, dsb.design_hash(ms.read_text()) if ms and ms.exists() else None)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext":

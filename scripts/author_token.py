@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """author_token.py — the author's one-time approval for `pipeline.py design sign|unlock` (spec §0.3)
-and for `pipeline.py sources approve <id>…` (the line `approve sources: <id>[, <id>…]`).
+and for `pipeline.py sources approve <id>…` (the line `approve sources: <id>[, <id>…]`) and for
+`pipeline.py ledger keep F-NNN` (the line `approve keep: F-NNN: <the author's words>`).
 
 The author approves in chat; .claude/hooks/design-token.py (UserPromptSubmit) turns the approval line
 into this token, and `design sign|unlock` refuses without a fresh one. An unattended run has no
@@ -20,7 +21,10 @@ TOKEN_REL = Path(".claude") / "state" / "design_token.json"
 TTL = dt.timedelta(minutes=30)
 APPROVAL_RE = re.compile(r"^approve design (sign|unlock)(?:\s*(:)\s*(\S.*?)?)?\.?$", re.I)
 SOURCES_RE = re.compile(r"^approve sources(?:\s*:\s*(\S.*?)?)?\.?$", re.I)
-FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+# `approve keep: F-012: <the author's own words>` — the author keeps a model-specification finding as
+# it stands. The words are required and are recorded verbatim in the ledger (core rule 17).
+KEEP_RE = re.compile(r"^approve keep\s*:\s*(F-\d+)\s*:\s*(\S.*?)\.?$", re.I)
+FENCE_RE =re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 def _now(now: Optional[dt.datetime]) -> dt.datetime:
     return now or dt.datetime.now(dt.timezone.utc)
@@ -32,6 +36,11 @@ def source_ids(text: Optional[str]) -> Optional[list]:
     if not ids or any(not i or re.search(r"\s", i) for i in ids):
         return None
     return ids
+
+def keep_parts(reason: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+    """(finding id, the author's words) of a keep token's reason `F-012: words`."""
+    m = re.match(r"^(F-\d+):\s*(\S.*)$", reason or "")
+    return (m.group(1).upper(), m.group(2)) if m else (None, None)
 
 def approval(prompt: str) -> Optional[Tuple[str, Optional[str]]]:
     found = []; in_fence = False
@@ -45,9 +54,14 @@ def approval(prompt: str) -> Optional[Tuple[str, Optional[str]]]:
         m = SOURCES_RE.match(line)
         if m:
             found.append(("sources", m.group(1), True))
+        m = KEEP_RE.match(line)
+        if m:
+            found.append(("keep", f"{m.group(1).upper()}: {m.group(2)}", True))
     if len(found) != 1:
         return None
     op, reason, has_colon = found[0]
+    if op == "keep":
+        return ("keep", reason)
     if op == "sources":
         ids = source_ids(reason)
         return ("sources", ",".join(ids)) if ids else None
@@ -58,7 +72,7 @@ def approval(prompt: str) -> Optional[Tuple[str, Optional[str]]]:
     return op, (reason if op == "unlock" else None)
 
 def _name(op: Optional[str]) -> str:
-    return "sources" if op == "sources" else f"design {op}"
+    return op if op in ("sources", "keep") else f"design {op}"
 
 def _path(root: Path) -> Path:
     return root / TOKEN_REL
@@ -79,6 +93,11 @@ def issue(root: Path, op: str, reason: Optional[str], design_hash: Optional[str]
         token["fingerprints"] = fingerprints
     p.write_text(json.dumps(token, indent=2) + "\n")
 
+def token_reason(root: Path) -> Optional[str]:
+    """The reason stored in the current token (a keep token: `F-012: the author's words`)."""
+    t = _read(root)
+    return t.get("reason") if t else None
+
 def revoke_unused(root: Path) -> None:
     t = _read(root)
     if t is not None and t.get("used_at") is None:
@@ -88,6 +107,8 @@ def check(root: Path, op: str, design_hash: Optional[str], reason: Optional[str]
           now: Optional[dt.datetime] = None) -> Tuple[bool, str]:
     t = _read(root)
     if t is None:
+        if op == "keep":
+            return False, "no author token — the author keeps a finding in chat with the line `approve keep: F-NNN: <their own words>`"
         if op == "sources":
             return False, "no author token — the author approves in chat with the line `approve sources: <id>[, <id>…]`"
         return False, f"no author token — the author approves in chat with the line `approve design {op}`" + (": <reason>`" if op == "unlock" else "`")
@@ -100,6 +121,10 @@ def check(root: Path, op: str, design_hash: Optional[str], reason: Optional[str]
     # The sources token carries no design hash; its ids are the binding (set equality, any order).
     if op == "sources" and reason is not None and set(source_ids(reason) or []) != set(source_ids(t.get("reason")) or []):
         return False, f"the author approved sources {t.get('reason')!r}; approve exactly those ids"
+    if op == "keep":   # bound to one finding id; the words are the token's, read back by the caller
+        if keep_parts(t.get("reason"))[0] != (reason or "").upper():
+            return False, f"the author kept {keep_parts(t.get('reason'))[0]}, not {reason}"
+        return True, t["issued_at"]
     if t.get("design_hash") != design_hash:
         return False, "the author approved a different design block — show the author the block as it stands and ask again"
     # reason=None skips this comparison (design-guard's pre-check); the CLI always passes --reason.

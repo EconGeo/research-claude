@@ -65,7 +65,7 @@ class TestCriticContext(DispatchCase):
         self.init_git(); self.score("85")
         with self.ms.open("a") as f: f.write("\nA brand new sentence.\n")
         rc, out = run("ledger", "add", "--creator", "writer", "--report", "r.md", "--location", "Intro",
-                      "--finding", "vague claim", root=self.t)
+                      "--kind", "text", "--finding", "vague claim", root=self.t)
         self.assertEqual(rc, 0, out)
         rc, out = run("critic-context", "writer-critic", root=self.t)
         self.assertEqual(rc, 0, out)

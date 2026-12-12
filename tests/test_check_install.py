@@ -159,4 +159,25 @@ class TestHelpersCurrent(unittest.TestCase):
     def test_design_block_without_helpers_warns(self):
         self.assertTrue(self.line(self.qmd("x <- 1")).startswith("WARN"))
 
+class TestModelsHelpersCurrent(TestHelpersCurrent):
+    """Once the design: block has a `models:` map, the pasted models helpers must equal the template."""
+    MTPL = (ROOT / "templates" / "models-helpers.R.txt").read_text()
+    def line(self, manuscript):
+        (self.p / "paper.qmd").write_text(manuscript)
+        out = subprocess.run(["bash", SCRIPT, "--project-dir", str(self.p)], capture_output=True, text=True).stdout
+        return next((l for l in out.splitlines() if "[models-helpers-current]" in l), "")
+    def mqmd(self, block, models=True):
+        fm = ("---\ntitle: T\ndesign:\n  headline: M1\n  models:\n    M1: {outcome: y, chunks: [estimate-main]}\n---\n" if models
+              else "---\ntitle: T\ndesign:\n  hypotheses:\n    H1: {spec: m1}\n---\n")
+        return fm + "\n```{r}\n#| label: setup\n" + block + "\n```\n"
+    def test_current_passes(self): self.assertTrue(self.line(self.mqmd(self.MTPL)).startswith("PASS"))
+    def test_no_models_map_is_not_needed(self): self.assertTrue(self.line(self.mqmd("x <- 1", models=False)).startswith("PASS"))
+    def test_models_map_without_helpers_fails(self):
+        l = self.line(self.mqmd("x <- 1")); self.assertTrue(l.startswith("FAIL") and "no pasted models helpers" in l, l)
+    def test_stale_paste_fails(self):
+        l = self.line(self.mqmd(self.MTPL.replace("rc_assert_windows <- function", "rc_assert_windows <- function  # edited\n(")))
+        self.assertTrue(l.startswith("FAIL") and "differ" in l, l)
+    # the parent's helpers-current cases do not apply to this check
+    test_stale_paste_fails_and_names_its_version = test_not_retrofitted_without_block_passes = test_design_block_without_helpers_warns = None
+
 if __name__ == "__main__": unittest.main()

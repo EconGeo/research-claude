@@ -60,8 +60,8 @@ class TestWrapHooks(unittest.TestCase):
         cmds = [h["command"] for v in json.loads(text)["hooks"].values() for g in v for h in g["hooks"]]
         # 15 since b6f6c75: script-guard.py once, read-gate.py twice; 18 since the design-lock tasks
         # (design-guard.py, design-token.py, stale-stages.py); 9 since 838959a dropped nine unwired
-        # hooks (deleted outright 2026-10-29). hooks/git/ is never in the seed.
-        self.assertEqual(len(cmds), 9)
+        # hooks (deleted outright 2026-10-29); 10 with open-spec-findings.py (2026-12-11). hooks/git/ is never in the seed.
+        self.assertEqual(len(cmds), 10)
         for c in cmds:
             self.assertRegex(c, r'^"\$CLAUDE_PROJECT_DIR"/\.claude/run-hook\.sh [\w.-]+$')
 

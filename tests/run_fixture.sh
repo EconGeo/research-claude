@@ -70,6 +70,10 @@ expect_fail post-coder-unscored-red python3 "$RC/scripts/pipeline.py" --root "$T
 mkdir -p "$T/quality_reports/reviews" && echo "stub report" > "$T/quality_reports/reviews/coder-critic_fixture.md"
 run         record-code      python3 "$RC/scripts/pipeline.py" --root "$T" state record-score code 85 --critic coder-critic --report quality_reports/reviews/coder-critic_fixture.md
 run         post-coder-green python3 "$RC/scripts/pipeline.py" --root "$T" post coder
+expect_fail pre-writer-no-sweep python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
+# the model sweep (core rule 19): stub reports stand in for the model-auditor's, saved by the session
+mkdir -p "$T/quality_reports/audits" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_M1.md" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md"
+run         record-sweep     python3 "$RC/scripts/pipeline.py" --root "$T" sweep record --summary quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md
 run         pre-writer-green python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
 # code is scored after coder's completion, so `next` must call it CLOSED, skip the three
 # discovery stages behind it, and suggest manuscript — the driver starts at the frontier.

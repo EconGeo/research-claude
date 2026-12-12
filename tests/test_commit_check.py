@@ -27,8 +27,14 @@ class CommitCase(FixtureCase):
         git(self.t, "init", "-q", "-b", "main"); git(self.t, "add", "-A"); git(self.t, "commit", "-qm", "base")
         self.assertEqual(run("state", "init", root=self.t)[0], 0)
 
+    with_memo = True      # a model-chunk edit stages a strategy memo with it (core rule 18), unless a test says otherwise
     def ms(self): return self.t / MS
-    def edit(self, old, new): self.ms().write_text(self.ms().read_text().replace(old, new))
+    def memo(self, name="strategy_memo_2026-12-11_1200.md"):
+        d = self.t / "quality_reports" / "strategy" / "fixture"; d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(f"# Strategy memo\n\nAmended for the edit made {name}.\n"); git(self.t, "add", str(d / name))
+    def edit(self, old, new):
+        self.ms().write_text(self.ms().read_text().replace(old, new))
+        if self.with_memo and CHUNK_OLD in old + new + CHUNK_NEW and CHUNK_NEW in new: self.memo()
     def prose(self, sentence="A further plain sentence."): self.ms().write_text(self.ms().read_text() + "\n" + sentence + "\n")
     def stage(self, *p): git(self.t, "add", *p)
     def commit_plain(self, *p, msg="c"): git(self.t, "add", *p); git(self.t, "commit", "-qm", msg)
@@ -266,7 +272,7 @@ class TestGitHooks(CommitCase):
     def test_stale_commit_refused_then_settled(self):
         self.stale_setup(); self.install()
         rc, out = run("ledger", "add", "--creator", "writer-critic", "--report", "r.md",
-                      "--location", "s1", "--finding", "fix it", root=self.t); self.assertEqual(rc, 0, out)
+                      "--location", "s1", "--kind", "text", "--finding", "fix it", root=self.t); self.assertEqual(rc, 0, out)
         fid = out.split("added")[1].strip()
         rc, out = run("ledger", "close", fid, "--pending", root=self.t); self.assertEqual(rc, 0, out)
         self.prose(); git(self.t, "add", MS)

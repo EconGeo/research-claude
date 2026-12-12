@@ -37,6 +37,13 @@ class FixtureCase(unittest.TestCase):
         (self.t / "r.md").write_text("stub report\n")
         sign_fixture_design(self, self.t)
     def tearDown(self): shutil.rmtree(self.t)
+    def record_sweep(self, date="2026-12-11"):
+        """A model sweep over the fixture's model chunks as they stand (core rule 19)."""
+        d = self.t / "quality_reports" / "audits"; d.mkdir(parents=True, exist_ok=True)
+        (d / f"model_sweep_{date}_M1.md").write_text("# Model sweep — M1\n")
+        (d / f"model_sweep_{date}_SUMMARY.md").write_text("# Summary\n")
+        rc, out = run("sweep", "record", "--summary", f"quality_reports/audits/model_sweep_{date}_SUMMARY.md", root=self.t)
+        self.assertEqual(rc, 0, out); return out
     def log(self, agent): self.assertEqual(run("log", agent, root=self.t)[0], 0)
 
 class TestManuscript(FixtureCase):
@@ -245,6 +252,8 @@ class TestPredicates(FixtureCase):
         run("state", "init", root=self.t)
         rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 1); self.assertIn("code score", out)
         run("state", "record-score", "code", "85", "--critic", "coder-critic", "--report", "r.md", root=self.t)
+        rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("model-sweep: no model sweep recorded", out)
+        self.record_sweep()
         rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 0, out)   # render runs here (fixture renders)
     def test_post_coder_needs_critic(self):
         """`critic-ran` carries both halves of the contract, and reports its three failure
@@ -546,10 +555,50 @@ class TestSubmissionGateNeedsVerifyClaims(FixtureCase):
         self.assertEqual(rc, 1, out); self.assertIn("last recorded result was 'fail'", out)
 
     def test_a_recorded_pass_lets_a_qualifying_score_through(self):
-        self._score_everything(96)
+        self._score_everything(96); self.record_sweep()
         run("state", "record-verify-claims", "--report", "r.md", "--result", "pass", root=self.t)
         rc, out = run("score", "--gate", "submission", root=self.t)
         self.assertEqual(rc, 0, out); self.assertIn("gate submission: PASS", out)
+
+    # ── the model sweep gate (core rule 19) ──
+    def test_no_sweep_fails_the_submission_gate(self):
+        self._score_everything(96)
+        run("state", "record-verify-claims", "--report", "r.md", "--result", "pass", root=self.t)
+        rc, out = run("score", "--gate", "submission", root=self.t)
+        self.assertEqual(rc, 1, out); self.assertIn("model-sweep: no model sweep recorded", out)
+
+    def test_a_model_chunk_change_after_the_sweep_makes_it_stale(self):
+        self._score_everything(96); self.record_sweep()
+        run("state", "record-verify-claims", "--report", "r.md", "--result", "pass", root=self.t)
+        ms = self.t / "manuscript_fixture.qmd"
+        ms.write_text(ms.read_text().replace("sampling_band      <- qnorm(0.975) * se_hat", "sampling_band      <- qnorm(0.95) * se_hat"))
+        rc, out = run("score", "--gate", "submission", root=self.t)
+        self.assertEqual(rc, 1, out); self.assertIn("a model chunk changed after the sweep", out)
+        rc, out = run("sweep", "status", root=self.t); self.assertEqual(rc, 1, out)
+
+    def test_a_prose_edit_after_the_sweep_keeps_it_current(self):
+        self.record_sweep()
+        ms = self.t / "manuscript_fixture.qmd"; ms.write_text(ms.read_text() + "\nA further plain sentence.\n")
+        rc, out = run("sweep", "status", root=self.t); self.assertEqual(rc, 0, out)
+
+    def test_an_open_spec_defect_fails_the_sweep_gate_and_a_text_defect_does_not(self):
+        self.record_sweep()
+        add = lambda kind: run("ledger", "add", "--creator", "coder", "--report", "r.md", "--location", "estimate-main",
+                               "--kind", kind, "--model", "M1", "--finding", "baseline is a single month", root=self.t)
+        self.assertEqual(add("text")[0], 0)
+        self.assertEqual(run("sweep", "status", root=self.t)[0], 0)
+        self.assertEqual(add("spec")[0], 0)
+        rc, out = run("sweep", "status", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("open spec defect(s) F-002", out)
+        self.assertEqual(run("pre", "writer", root=self.t)[0], 1)
+
+    def test_sweep_record_needs_summary_and_group_report(self):
+        rc, out = run("sweep", "record", root=self.t); self.assertEqual(rc, 2, out)
+        d = self.t / "quality_reports" / "audits"; d.mkdir(parents=True)
+        (d / "model_sweep_2026-12-11_SUMMARY.md").write_text("s\n")
+        rc, out = run("sweep", "record", "--summary", "quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md", root=self.t)
+        self.assertEqual(rc, 1, out); self.assertIn("no group report", out)
+        (d / "notes.md").write_text("s\n")
+        rc, out = run("sweep", "record", "--summary", "quality_reports/audits/notes.md", root=self.t); self.assertEqual(rc, 1, out)
 
     def test_a_deleted_report_reopens_the_gate(self):
         self._score_everything(96)
@@ -666,7 +715,7 @@ class TestNext(FixtureCase):
         """Adoption: code scored by coder-critic, coder never in the log. The stage is CLOSED
         (and says why), the stages before it are SKIPPED, and the frontier moves to manuscript
         — whose `pre writer` passes on the fixture (code >= 80, a tbl-* chunk, a render)."""
-        run("state", "init", root=self.t); self.record("code", 85)
+        run("state", "init", root=self.t); self.record("code", 85); self.record_sweep()
         rc, out = run("next", root=self.t)
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"CLOSED\s+code\s.*no creator completion logged")

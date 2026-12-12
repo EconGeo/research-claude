@@ -24,6 +24,7 @@ WANTED = [
     ("PostToolUse", "Read|Edit|Write", "read-gate.py"),
     ("UserPromptSubmit", None, "design-token.py"),
     ("SessionStart", None, "stale-stages.py"),
+    ("SessionStart", None, "open-spec-findings.py"),
 ]
 
 

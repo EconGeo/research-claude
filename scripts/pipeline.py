@@ -498,6 +498,10 @@ def design_state(root: Path, ms: Path, text: Optional[str] = None) -> Tuple[str,
     return "SIGNED", f"signed {lock.get('signed_at')} by {lock.get('signer')}"
 
 def design_check_problems(root: Path, text: str) -> List[str]:
+    """What blocks `design sign`. Power and size are INFORMATION ONLY (author ruling 2026-12-11): what is
+    still required is that each check is recorded and names an existing file under explorations/; the
+    MDE-vs-target and 0.07-0.13 size refusals are gone (see dsb.power_size_notes, printed at sign and
+    status). The models: map (every model's comparison windows vs the headline's) is validated here."""
     probs: List[str] = []
     for name in ("power", "size"):
         if not dsb.has_check(text, name):
@@ -506,20 +510,16 @@ def design_check_problems(root: Path, text: str) -> List[str]:
         if not f: probs.append(f"design.checks.{name} names no file:")
         elif not f.startswith("explorations/"): probs.append(f"design.checks.{name}.file {f} is not under explorations/")
         elif not (root / f).is_file(): probs.append(f"design.checks.{name}.file {f} does not exist")
-    mde, target = dsb.check_number(text, "power", "mde"), dsb.check_number(text, "power", "target_effect")
-    if mde is None or target is None or not (math.isfinite(mde) and math.isfinite(target)):
-        probs.append("design.checks.power needs numeric mde and target_effect")
-    elif mde <= 0: probs.append(f"power: MDE {mde} must be positive")
-    elif mde > abs(target): probs.append(f"power: MDE {mde} exceeds |target_effect| {abs(target)}")
-    rej = dsb.check_number(text, "size", "rejection_at_0.10")
-    if rej is None or not math.isfinite(rej): probs.append("design.checks.size needs a numeric rejection_at_0.10")
-    elif round(abs(rej - 0.10), 10) > 0.03: probs.append(f"size: rejection rate {rej} at the 10% level is outside 0.07–0.13")
+    labels = [lab for lab, _ in r_chunks(text) if lab]
+    probs += dsb.models_problems(text, labels)
     return probs
 
 def design_cmd(root: Path, a) -> int:
     ms = declared_manuscript(root); text = ms.read_text(); st, why = design_state(root, ms)
     if a.op == "status":
-        print(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")); return 0 if st == "SIGNED" else 1
+        print(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
+        for n in dsb.power_size_notes(text): print("  " + n)
+        return 0 if st == "SIGNED" else 1
     if a.op == "seed-amendment":
         if not all((a.date, a.field, a.old, a.new, a.reason)):
             sys.exit("usage: design seed-amendment --date YYYY-MM-DD --field F --old O --new N --reason R")
@@ -540,8 +540,8 @@ def design_cmd(root: Path, a) -> int:
         if st == "UNLOCKED":
             rows = dsb.amendment_rows(lock["block"], new_block, now()[:10], lock["reason"])
             if dsb.needs_rerun(rows, lock["block"], new_block) and not dsb.checks_changed(rows):
-                print("design sign: refused — the amendment touches the inference rule, sample, treatment or an "
-                      "outcome; re-run the power and size explorations and record the new results in design.checks"); return 1
+                print("design sign: note — the amendment touches the inference rule, sample, treatment or an outcome; "
+                      "re-run the power and size explorations and record the new results in design.checks (information only, not a refusal)")
         ok, msg = tok.consume(root, "sign", dsb.design_hash(text))
         if not ok: print(f"design sign: refused — {msg}"); return 1
         if rows:
@@ -550,6 +550,7 @@ def design_cmd(root: Path, a) -> int:
             dsb.append_amendments(root, rows, heading=f"Amendment — {now()[:10]} (re-signed by {a.signer})", diff=diff)
         dsb.write_lock(root, {"status": "signed", "hash": dsb.design_hash(text), "block": new_block,
                               "signed_at": now(), "signer": a.signer, "approved_at": msg})
+        for n in dsb.power_size_notes(text): print("  " + n)
         print("design: SIGNED" + (f" — {len(rows)} amendment row(s) recorded" if rows else "")); return 0
     if a.op == "unlock":
         if not a.reason: sys.exit("usage: design unlock --reason TEXT (the author's reason, verbatim)")
@@ -681,6 +682,8 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
     if t == "design-lock":
         st, why = design_state(root, ctx.ms)
         return st == "SIGNED", f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
+    if t == "model-sweep":
+        return sweep_status(root)
     if t == "ledger-closed":
         import findings_ledger as fl
         b = fl.blocking(root / fl.LEDGER_REL, ctx.agent or "")
@@ -837,6 +840,45 @@ def registry_check(root: Path) -> int:
     pa = rl.parse_agree(root); print(f"{pa} [registry-parse-agree]" + (" (PyYAML not importable)" if pa == "SKIP" else "")); rc |= pa == "FAIL"
     return int(rc)
 
+# ── the model sweep: a standing gate (author ruling 2026-12-11) ─────────────
+SWEEP_REL = Path("quality_reports") / "model_sweep.json"
+SWEEP_DIR_REL = Path("quality_reports") / "audits"
+
+def sweep_status(root: Path) -> Tuple[bool, str]:
+    """Passes when a recorded sweep covers the model chunks as they stand now (its recorded sha256 of the
+    model-chunk code equals the current one — i.e. it is newer than the last change to any model chunk)
+    and the ledger holds no open spec finding. A manuscript with no model chunk has nothing to sweep."""
+    import findings_ledger as fl
+    ms = declared_manuscript(root); lre = model_label_re(root)
+    if not chunk_code(ms.read_text(), label_re=lre): return True, "model-sweep: no model chunks — nothing to sweep"
+    try: rec = json.loads((root / SWEEP_REL).read_text())
+    except (OSError, ValueError): rec = None
+    fix = "run `/review --model-sweep`, then `pipeline.py sweep record --summary <summary file>`"
+    if not isinstance(rec, dict): return False, "model-sweep: no model sweep recorded — " + fix
+    if rec.get("model_chunks_sha256") != chunk_sha256(ms.read_text(), lre):
+        return False, f"model-sweep: a model chunk changed after the sweep of {str(rec.get('at'))[:10]} — " + fix
+    if not (root / str(rec.get("summary", ""))).is_file():
+        return False, f"model-sweep: the recorded summary {rec.get('summary')} no longer exists — " + fix
+    spec = fl.open_spec(root / fl.LEDGER_REL)
+    if spec:
+        return False, ("model-sweep: open spec defect(s) " + ", ".join(r["id"] for r in spec[:8]) + (f" (+{len(spec) - 8} more)" if len(spec) > 8 else "")
+                       + " — fix the model or the author keeps each (`approve keep: F-NNN: <words>`, then `ledger keep`)")
+    return True, f"model-sweep: swept {str(rec.get('at'))[:10]} ({rec.get('summary')}), no open spec defect"
+
+def sweep_cmd(root: Path, a) -> int:
+    if a.op == "status":
+        ok, why = sweep_status(root); print(("ok: " if ok else "FAIL: ") + why); return 0 if ok else 1
+    if not a.summary: print("sweep record: requires --summary quality_reports/audits/model_sweep_<date>_SUMMARY.md"); return 2
+    summ = (root / a.summary); m = re.match(r"^model_sweep_(\d{4}-\d{2}-\d{2})_SUMMARY\.md$", summ.name)
+    if not summ.is_file() or not m:
+        print("sweep record: --summary must be an existing file named model_sweep_<YYYY-MM-DD>_SUMMARY.md"); return 1
+    reports = sorted(q.name for q in summ.parent.glob(f"model_sweep_{m.group(1)}_*.md") if not q.name.endswith("_SUMMARY.md"))
+    if not reports: print(f"sweep record: no group report model_sweep_{m.group(1)}_<group>.md beside the summary"); return 1
+    ms = declared_manuscript(root)
+    (root / SWEEP_REL).write_text(json.dumps({"model_chunks_sha256": chunk_sha256(ms.read_text(), model_label_re(root)),
+        "summary": summ.relative_to(root).as_posix(), "reports": reports, "at": now()}, indent=2) + "\n")
+    print(f"sweep: recorded {summ.name} ({len(reports)} group report(s)); " + sweep_status(root)[1]); return 0
+
 # ── finding ledger, rulings log, questions ──────────────────────────────────
 def ledger_cmd(root: Path, a) -> int:
     import findings_ledger as fl
@@ -851,17 +893,23 @@ def ledger_cmd(root: Path, a) -> int:
         return next(r for r in fl.rows(path) if r["id"] == fid)
     if op == "add":
         if not need("creator", "report", "location", "finding"): return 2
+        if a.kind not in fl.KINDS:
+            print("ledger add: requires --kind spec|text — spec: what a model estimates (baseline or reference period, comparison group, "
+                  "sample, outcome, estimator, inference, seasonality treatment, windows or dates); text: everything else"); return 2
         agents = sorted(load_reg(root).get("agents") or {})
         if a.creator not in agents:
             print(f"ledger add: unknown creator {a.creator!r} — valid creators (.claude/rules/registry.yaml agents): "
                   + ", ".join(agents)); return 2
-        fid = fl.add(path, a.creator, a.report, a.location, a.finding, "proposal: pending" if a.proposal else "open")
+        fid = fl.add(path, a.creator, a.report, a.location, a.finding, "proposal: pending" if a.proposal else "open",
+                     kind=a.kind, model=a.model or "", base=(git_head(root) or "")[:12])
         print(f"ledger: added {fid}"); return 0
     if op == "show":
         for r in fl.rows(path):
             if a.creator and r["creator"] != a.creator: continue
             if a.open and not fl.BLOCKING.match(r["status"]): continue
-            print(f"{r['id']}  {r['creator']}  {r['status']}  {r['location']}: {r['finding']}" + (f"  [guard: {r['guard']}]" if r["guard"] else ""))
+            if a.kind and (r.get("kind") or "unclassified") != a.kind: continue
+            print(f"{r['id']}  {r.get('kind') or 'UNCLASSIFIED'}  {r['creator']}  {r['status']}  {r['location']}: {r['finding']}"
+                  + (f"  [guard: {r['guard']}]" if r["guard"] else ""))
         return 0
     if op == "settle":
         r = subprocess.run(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "--relative", "HEAD"],
@@ -876,7 +924,32 @@ def ledger_cmd(root: Path, a) -> int:
             if row["status"] == "closed pending": fl.set_status(path, row["id"], "closed " + head[:7]); n += 1
         print(f"ledger settle: {n} row(s) closed at {head[:7]}"); return 0
     if not a.id: print(f"ledger {op}: requires a finding id"); return 2
+    if op == "classify":
+        if a.value not in fl.KINDS: print("ledger classify: usage `ledger classify ID spec|text`"); return 2
+        row = known(a.id)
+        if row is None: return 1
+        if row.get("kind"):
+            print(f"ledger classify: {a.id} is already {row['kind']} — a kind is not changed once set (a spec finding "
+                  "is closed by a fix or by the author's `approve keep`, never reclassified)"); return 1
+        fl.set_kind(path, a.id, a.value); print(f"ledger: {a.id} -> {a.value}"); return 0
+    if op == "keep":
+        row = known(a.id)
+        if row is None: return 1
+        if row.get("kind") != "spec": print(f"ledger keep: {a.id} is {row.get('kind') or 'unclassified'}, not a spec finding"); return 1
+        if not fl.BLOCKING.match(row["status"]): print(f"ledger keep: {a.id} has status {row['status']!r} — nothing to keep"); return 1
+        ok, msg = tok.check(root, "keep", None, reason=a.id)
+        if not ok: print(f"ledger keep: refused — {msg}"); return 1
+        words = tok.keep_parts(tok.token_reason(root))[1]
+        tok.consume(root, "keep", None, reason=a.id)
+        fl.set_status(path, a.id, "kept: " + " ".join(words.split()))
+        fl.add_ruling(root / fl.RULINGS_REL, "author", f"{a.id} kept as it stands (spec finding)", "fix the model", words)
+        print(f"ledger: {a.id} kept, the author's words recorded verbatim"); return 0
     if op == "close":
+        row0 = known(a.id)
+        if row0 is None: return 1
+        if not row0.get("kind"):
+            print(f"ledger close: {a.id} is unclassified — run `ledger classify {a.id} spec|text` first (a legacy row is never treated as text)"); return 1
+        if row0["kind"] == "spec": return close_spec(root, path, a, row0)
         if bool(a.sha) == bool(a.pending): print("ledger close: give exactly one of --sha SHA or --pending"); return 2
         row = known(a.id)
         if row is None: return 1
@@ -902,6 +975,9 @@ def ledger_cmd(root: Path, a) -> int:
         if op != "decline" and a.by == "session" and not a.reason: print(f"ledger {op}: --by session requires --reason"); return 2
         row = known(a.id)
         if row is None: return 1
+        if op == "decline" and row.get("kind") != "text":
+            print(f"ledger decline: {a.id} is {row.get('kind') or 'unclassified'} — a model-specification finding is never declined: fix the model, "
+                  "or the author keeps it in their own words (`approve keep: F-NNN: <words>`, then `ledger keep`)"); return 1
         if op == "decline" and row["status"] not in ("open", "proposal: accepted"):
             print(f"ledger decline: {a.id} has status {row['status']!r} — only open or accepted rows can be declined"); return 1
         if op != "decline" and row["status"] != "proposal: pending":
@@ -912,6 +988,42 @@ def ledger_cmd(root: Path, a) -> int:
         fl.add_ruling(root / fl.RULINGS_REL, a.by, f"{a.id} " + {"decline": "declined", "accept": "accepted", "reject": "rejected"}[op], alt, a.reason or "(none given)")
         print(f"ledger: {a.id} {status}"); return 0
     return 2
+
+def _r_chunk_bodies(text: str) -> Dict[str, List[str]]:
+    return {(label or f"#{i}"): lines for i, (label, lines) in enumerate(r_chunks(text))}
+
+def close_spec(root: Path, path: Path, a, row: Dict[str, str]) -> int:
+    """A spec finding closes only as fixed — `--sha` of a commit that changes manuscript R-chunk code, or
+    `--chunk LABEL` of a chunk whose code changed since the finding was raised — never by a wording
+    change, `--pending` or `decline` (core rule 17)."""
+    import findings_ledger as fl
+    if not fl.BLOCKING.match(row["status"]):
+        print(f"ledger close: {a.id} has status {row['status']!r} — nothing to close"); return 1
+    if a.pending or bool(a.sha) == bool(a.chunk):
+        print(f"ledger close: {a.id} is a spec finding — give exactly one of --sha SHA (the commit that changed the model) or --chunk LABEL "
+              "(--pending and a disclosure do not close it); or the author keeps it with `approve keep: F-NNN: <words>` then `ledger keep`"); return 2
+    ms = declared_manuscript(root); ms_rel = ms.relative_to(root).as_posix()
+    if a.sha:
+        if not re.match(r"^[0-9a-fA-F]{7,40}$", a.sha) or _git(root, "cat-file", "-e", a.sha + "^{commit}")[0] != 0:
+            print(f"ledger close: {a.sha} is not a commit in this repository"); return 1
+        full = _git(root, "rev-parse", a.sha + "^{commit}")[1].strip()
+        rc_new, new = _git(root, "show", f"{full}:{ms_rel}"); rc_old, old = _git(root, "show", f"{full}^:{ms_rel}")
+        if rc_new != 0 or (rc_old == 0 and _r_chunk_bodies(old) == _r_chunk_bodies(new)):
+            print(f"ledger close: {full[:7]} changes no R-chunk code in {ms_rel} — a wording or disclosure change does not close a spec finding; "
+                  "change the model, or the author keeps it (`approve keep: F-NNN: <words>`)"); return 1
+        fl.set_status(path, a.id, "closed " + full[:7], a.guard); print(f"ledger: {a.id} -> closed {full[:7]}"); return 0
+    if not re.match(r"^[A-Za-z0-9_-]+$", a.chunk): print("ledger close: --chunk takes one chunk label"); return 2
+    now_chunks = _r_chunk_bodies(ms.read_text())
+    if a.chunk not in now_chunks: print(f"ledger close: no chunk labelled {a.chunk} in {ms_rel}"); return 1
+    # the chunk is compared with the manuscript as it stood when the finding was added (the commit
+    # recorded in the row's `base`; a legacy row falls back to the last commit before its date)
+    base = row.get("base") or ""
+    if not base:
+        base = _git(root, "rev-list", "-1", f"--before={row['created']}T00:00:00", "HEAD")[1].strip()
+    rc2, old = _git(root, "show", f"{base}:{ms_rel}") if base else (1, "")
+    if rc2 == 0 and _r_chunk_bodies(old).get(a.chunk) == now_chunks[a.chunk]:
+        print(f"ledger close: chunk {a.chunk} is unchanged since {row['created']}, when the finding was raised — it is not fixed"); return 1
+    fl.set_status(path, a.id, f"fixed chunk {a.chunk}", a.guard); print(f"ledger: {a.id} -> fixed chunk {a.chunk}"); return 0
 
 def ruling_cmd(root: Path, a) -> int:
     import findings_ledger as fl
@@ -933,7 +1045,7 @@ def render_cold(root: Path) -> int:
         print("render --cold: quarto failed\n" + "\n".join(out.strip().splitlines()[-15:])); return 1
     (root / COLD_REL).parent.mkdir(parents=True, exist_ok=True)
     (root / COLD_REL).write_text(json.dumps({"manuscript_sha256": sha256_file(ms),
-                                             "chunk_sha256": chunk_sha256(ms.read_text()), "at": now()}, indent=2) + "\n")
+                                             "chunk_sha256": chunk_sha256(ms.read_text(), model_label_re(root)), "at": now()}, indent=2) + "\n")
     print(f"render --cold: ok, wrote {COLD_REL}"); return 0
 
 def _git(root: Path, *args: str) -> Tuple[int, str]:
@@ -953,12 +1065,29 @@ def reestimation(root: Path) -> Tuple[bool, str]:
     moved = [k for k in ("estimates_hash", "data_hash", "design_hash") if new.get(k) != old.get(k)]
     return bool(moved), ("changed: " + ", ".join(moved)) if moved else "fingerprint unchanged"
 
-# The chunks a cold render exists for (spec §7, .claude/rules/quarto-empirical.md "model-chunk change"): the
-# estimation and robustness chunks named by .claude/skills/analyze/templates/chunk-structure.md. A
-# build-* or tbl-* edit is covered by the fingerprint (estimates that move make the scores stale)
+# The chunks a cold render exists for (spec §7, .claude/rules/quarto-empirical.md "model-chunk change"), and the
+# chunks whose change needs the strategy memo amended in the same commit (core rule 18): the
+# estimation and robustness chunks named by .claude/skills/analyze/templates/chunk-structure.md.
+# A build-* or tbl-* edit is covered by the fingerprint (estimates that move make the scores stale)
 # and by the warm render the critic sees; only a model chunk can silently stop running under a
 # warm cache.
-MODEL_LABEL_RE = re.compile(r"^(?:estimate|robustness)-")
+# Configurable per paper: a CLAUDE.md line `model-chunk-prefixes: estimate-, robustness-, est-, …`
+# (comma or space separated) replaces the default. The default is the shipped chunk-structure
+# names plus the prefixes papers use for their own model chunks (est-, perm-, boot-, size-, spec-).
+DEFAULT_MODEL_PREFIXES = ("estimate-", "robustness-", "est-", "perm-", "boot-", "size-", "spec-")
+MODEL_LABEL_RE = re.compile("^(?:" + "|".join(re.escape(p) for p in DEFAULT_MODEL_PREFIXES) + ")")
+
+def model_prefixes(root: Optional[Path]) -> Tuple[str, ...]:
+    claude = (root / "CLAUDE.md") if root else None
+    if claude is not None and claude.exists():
+        hits = re.findall(r"^model-chunk-prefixes:[ \t]*(.+?)[ \t]*$", claude.read_text(errors="ignore"), re.M)
+        got = tuple(x for x in re.split(r"[,\s]+", hits[0]) if x) if hits else ()
+        if got: return got
+    return DEFAULT_MODEL_PREFIXES
+
+def model_label_re(root: Optional[Path]) -> "re.Pattern[str]":
+    return re.compile("^(?:" + "|".join(re.escape(p) for p in model_prefixes(root)) + ")")
+
 _CHUNK_LABEL_RES = (re.compile(r"^#\|\s*label:\s*([A-Za-z0-9_-]+)"),
                     re.compile(r'^```\{[a-zA-Z]+[^}\n]*?\blabel\s*=\s*["\']([A-Za-z0-9_-]+)["\']'),
                     re.compile(r"^```\{[a-zA-Z]+[ \t]+([A-Za-z0-9_-]+)\s*[,}]"))
@@ -976,16 +1105,17 @@ def r_chunks(text: str) -> List[Tuple[Optional[str], List[str]]]:
         else: cur.append(raw)
     return out
 
-def chunk_code(text: str, model_only: bool = True) -> List[str]:
+def chunk_code(text: str, model_only: bool = True, label_re: Optional["re.Pattern[str]"] = None) -> List[str]:
     """The R chunk bodies of a .qmd, prose removed, so a prose edit that shifts line numbers is not a
-    code change. By default only the model chunks (MODEL_LABEL_RE)."""
-    return [ln for label, lines in r_chunks(text) if not model_only or (label and MODEL_LABEL_RE.match(label))
+    code change. By default only the model chunks (`label_re`, else MODEL_LABEL_RE)."""
+    label_re = label_re or MODEL_LABEL_RE
+    return [ln for label, lines in r_chunks(text) if not model_only or (label and label_re.match(label))
             for ln in lines]
 
-def chunk_sha256(text: str) -> str:
+def chunk_sha256(text: str, label_re: Optional["re.Pattern[str]"] = None) -> str:
     """sha256 of the model-chunk code: the cold-render receipt binds those chunks, so a prose or
     build-chunk edit after it stands."""
-    return hashlib.sha256("\n".join(chunk_code(text)).encode("utf-8")).hexdigest()
+    return hashlib.sha256("\n".join(chunk_code(text, label_re=label_re)).encode("utf-8")).hexdigest()
 
 def commit_check(root: Path) -> int:
     claude = root / "CLAUDE.md"
@@ -998,10 +1128,12 @@ def commit_check(root: Path) -> int:
     ms = root / hits[0]; ms_rel = ms.relative_to(root).as_posix(); fp_rel = FINGERPRINT_REL.as_posix()
     staged = set(names.split("\0")) - {""}
     oversize = _oversize_staged(root, sorted(staged))
+    spec_probs, spec_warns = spec_findings_gate(root, ms, ms_rel, staged)
     if ms_rel not in staged and fp_rel not in staged:
-        for p in oversize: print("commit-check: " + p)
-        if oversize: print("commit-check: FAIL")
-        return 1 if oversize else 0
+        for w in spec_warns: print(w)
+        for p in oversize + spec_probs: print("commit-check: " + p)
+        if oversize or spec_probs: print("commit-check: FAIL")
+        return 1 if (oversize or spec_probs) else 0
     if not ms.exists(): print(f"commit-check: FAIL — declared manuscript {hits[0]} does not exist"); return 1
     # Every manuscript check reads the STAGED manuscript (`git show :path`), never the working file:
     # a hunk-wise `git add -p` commit is checked on what it commits. The staged bytes go to a
@@ -1012,9 +1144,53 @@ def commit_check(root: Path) -> int:
     fd, tmp = tempfile.mkstemp(prefix=".commit-check-", suffix=".qmd", dir=ms.parent); os.close(fd)
     try:
         Path(tmp).write_text(staged_text)
-        return _commit_check_staged(root, ms, ms_rel, fp_rel, staged_text, Path(tmp), oversize)
+        return _commit_check_staged(root, ms, ms_rel, fp_rel, staged_text, Path(tmp), oversize, staged, spec_probs, spec_warns)
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+SPEC_MAX_DAYS = 7   # an open model-specification finding blocks commits after this many days (core rule 17)
+
+def strategy_memo_staged(root: Path, staged: Any) -> bool:
+    """A strategy memo (quality_reports/strategy/**) or an explicit memo amendment file
+    (quality_reports/memo_amendments/**, or any staged `*memo_amendment*` file) is in the index."""
+    for p in staged:
+        if not (p.startswith("quality_reports/strategy/") or p.startswith("quality_reports/memo_amendments/")
+                or "memo_amendment" in Path(p).name): continue
+        if _git(root, "cat-file", "-e", f":{p}")[0] == 0: return True   # added or modified, not a deletion
+    return False
+
+def model_chunks_changed(root: Path, ms_rel: str, staged_text: str) -> bool:
+    """True when the staged manuscript's model-chunk code differs from HEAD's (False with no HEAD copy)."""
+    rc, head_text = _git(root, "show", f"HEAD:{ms_rel}")
+    if rc != 0: return False
+    lre = model_label_re(root)
+    return chunk_code(head_text, label_re=lre) != chunk_code(staged_text, label_re=lre)
+
+def spec_findings_gate(root: Path, ms: Path, ms_rel: str, staged: Any) -> Tuple[List[str], List[str]]:
+    """(problems, warnings) for the finding ledger: an open spec finding older than SPEC_MAX_DAYS
+    fails every commit, except the commit that itself changes model-chunk code (the fix is made
+    before `ledger close --sha` can name it); unclassified legacy rows are listed, never blocking."""
+    import findings_ledger as fl
+    path = root / fl.LEDGER_REL; probs: List[str] = []; warns: List[str] = []
+    if not path.exists(): return probs, warns
+    overdue = [r for r in fl.open_spec(path) if fl.age_days(r) > SPEC_MAX_DAYS]
+    if overdue:
+        names = "; ".join(f"{r['id']} ({fl.age_days(r)} days, {r['model'] or r['location']})" for r in overdue)
+        fixing = False
+        if ms_rel in staged and ms.exists():
+            rc, staged_text = _git(root, "show", f":{ms_rel}")
+            fixing = rc == 0 and model_chunks_changed(root, ms_rel, staged_text)
+        if fixing:
+            warns.append(f"WARN open spec finding(s) over {SPEC_MAX_DAYS} days — this commit changes model chunks, so it passes; "
+                         f"close each with `ledger close ID --sha <this commit>` or the author's `approve keep`: {names}")
+        else:
+            probs.append(f"open model-specification finding(s) older than {SPEC_MAX_DAYS} days block commits: {names}. "
+                         "Fix the model (a commit that changes the model chunks), or the author keeps it with `approve keep: F-NNN: <their words>` "
+                         "then `pipeline.py ledger keep F-NNN` (core rule 17)")
+    unc = fl.unclassified(path)
+    if unc:
+        warns.append("WARN classify these findings (`ledger classify ID spec|text`): " + ", ".join(r["id"] for r in unc))
+    return probs, warns
 
 GITHUB_FILE_LIMIT = 104_857_600   # GitHub refuses a file of 100 MB or more
 
@@ -1031,9 +1207,11 @@ def _oversize_staged(root: Path, staged: List[str]) -> List[str]:
     return problems
 
 def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: str, tmp: Path,
-                         oversize: Optional[List[str]] = None) -> int:
+                         oversize: Optional[List[str]] = None, staged: Any = (),
+                         spec_probs: Optional[List[str]] = None, spec_warns: Optional[List[str]] = None) -> int:
     tmp_rel = tmp.relative_to(root).as_posix()
-    probs: List[str] = list(oversize or []); warns: List[str] = []
+    probs: List[str] = list(oversize or []) + list(spec_probs or []); warns: List[str] = list(spec_warns or [])
+    label_re = model_label_re(root)
     st, why = design_state(root, ms, text)
     if st != "SIGNED": probs.append(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
     # A manuscript with no design: block FAILS (author ruling 2026-12-11, superseding the 2026-09-28
@@ -1051,12 +1229,17 @@ def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: s
         for line in out.replace(tmp.name, ms.name).splitlines():
             if line.startswith("source-check:"): warns.append("WARN " + line)
     rc, head_text = _git(root, "show", f"HEAD:{ms_rel}")
-    changed = rc != 0 or chunk_code(head_text) != chunk_code(text)
+    changed = rc != 0 or chunk_code(head_text, label_re=label_re) != chunk_code(text, label_re=label_re)
+    if rc == 0 and changed and not strategy_memo_staged(root, staged):
+        probs.append("model-chunk code changed since HEAD but no strategy memo is staged — a decision that changes a model "
+                     "updates the memo in the same commit: add or change a memo under quality_reports/strategy/ (or a memo "
+                     "amendment file, quality_reports/memo_amendments/), then commit both (core rule 18; "
+                     f"model chunks here: {', '.join(model_prefixes(root))}*)")
     if changed:
         try: sha = json.loads((root / COLD_REL).read_text()).get("chunk_sha256")   # an old receipt has none: no match
         except (OSError, ValueError, AttributeError): sha = None
-        if not sha or sha != chunk_sha256(text):
-            probs.append("model-chunk code (estimate-* or robustness-*) changed since HEAD and there is no cold render of it — run `pipeline.py render --cold`")
+        if not sha or sha != chunk_sha256(text, label_re):
+            probs.append("model-chunk code (" + ", ".join(p + "*" for p in model_prefixes(root)) + ") changed since HEAD and there is no cold render of it — run `pipeline.py render --cold`")
     try: stale = stale_components(root)
     except (OSError, ValueError, KeyError) as e: stale = {}; probs.append(f"stale: pipeline_state.json unreadable ({e})")
     if "manuscript" in stale:
@@ -1224,13 +1407,14 @@ def main() -> int:
     sub.add_parser("render").add_argument("--cold", action="store_true", required=True)
     sub.add_parser("conflicts").add_argument("agents", nargs="+")
     sub.add_parser("registry").add_argument("op", choices=["check"])
+    sw = sub.add_parser("sweep"); sw.add_argument("op", choices=["record", "status"]); sw.add_argument("--summary")
     sp = sub.add_parser("sources"); sp.add_argument("op", choices=["docx", "approve"])
     sp.add_argument("ids", nargs="*", help="approve: the tag ids the author approved")
     ds = sub.add_parser("design"); ds.add_argument("op", choices=["status", "sign", "unlock", "seed-amendment"])
     for flag in ("--signer", "--reason", "--date", "--field", "--old", "--new"): ds.add_argument(flag)
-    lp = sub.add_parser("ledger"); lp.add_argument("op", choices=["add", "close", "decline", "accept", "reject", "settle", "show"])
-    lp.add_argument("id", nargs="?")
-    for flag in ("--creator", "--report", "--location", "--finding", "--sha", "--guard", "--reason"): lp.add_argument(flag)
+    lp = sub.add_parser("ledger"); lp.add_argument("op", choices=["add", "close", "decline", "accept", "reject", "settle", "show", "classify", "keep"])
+    lp.add_argument("id", nargs="?"); lp.add_argument("value", nargs="?", help="classify: spec|text")
+    for flag in ("--creator", "--report", "--location", "--finding", "--sha", "--guard", "--reason", "--kind", "--model", "--chunk"): lp.add_argument(flag)
     lp.add_argument("--by", choices=["author", "session"]); lp.add_argument("--proposal", action="store_true")
     lp.add_argument("--pending", action="store_true"); lp.add_argument("--open", action="store_true")
     rp = sub.add_parser("ruling"); rp.add_argument("op", choices=["add"]); rp.add_argument("--decision", required=True)
@@ -1259,6 +1443,7 @@ def main() -> int:
     if a.cmd == "render": return render_cold(root)
     if a.cmd == "design": return design_cmd(root, a)
     if a.cmd == "ledger": return ledger_cmd(root, a)
+    if a.cmd == "sweep": return sweep_cmd(root, a)
     if a.cmd == "ruling": return ruling_cmd(root, a)
     if a.cmd == "question": return question_cmd(root, a)
     if a.cmd in ("pre", "post"): return run_preds(a.cmd, a.agent, root, reg)
@@ -1294,6 +1479,9 @@ def main() -> int:
                 elif not (root / vc["report"]).is_file():
                     ok = False; print(f"gate submission: verify_claims: its recorded report "
                                        f"{vc['report']} no longer exists on disk")
+                # Author ruling 2026-12-11: no submission over a model nobody swept, or an open spec defect.
+                sw_ok, sw_why = sweep_status(root)
+                if not sw_ok: ok = False; print(f"gate submission: {sw_why}")
             print(f"gate {a.gate}: " + ("PASS" if ok else "FAIL")); return 0 if ok else 1
         return 0
     if a.cmd == "state":

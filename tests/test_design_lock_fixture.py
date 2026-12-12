@@ -234,7 +234,7 @@ class TestFingerprint(DefectCase):
 class TestLedgerAndDispatch(DefectCase):
     def test_open_ledger_row_blocks_post_writer(self):
         rc, out = run("ledger", "add", "--creator", "writer", "--report", "r.md", "--location", "Results",
-                      "--finding", "the direction word is typed", root=self.t)
+                      "--kind", "text", "--finding", "the direction word is typed", root=self.t)
         self.assertEqual(rc, 0, out)
         rc, out = run("post", "writer", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("ledger-closed", out)
 

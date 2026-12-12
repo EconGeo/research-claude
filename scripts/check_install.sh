@@ -357,6 +357,29 @@ PY
     esac
   fi
 
+  # The models helpers (templates/models-helpers.R.txt) are pasted the same way, and are needed only
+  # once the design: block carries a `models:` map (author ruling 2026-12-11): from then on the block
+  # between the markers must equal the template byte for byte.
+  if [[ "$decl" -eq 1 && -f "$P/$mf" && -f "$RC/templates/models-helpers.R.txt" ]]; then
+    local mh; mh="$(python3 - "$RC/scripts" "$P/$mf" "$RC/templates/models-helpers.R.txt" <<'PY'
+import re, sys
+sys.path.insert(0, sys.argv[1]); import design_block as d
+ms, tpl = open(sys.argv[2], encoding="utf-8", errors="ignore").read(), open(sys.argv[3], encoding="utf-8").read()
+dd = d.design_dict(ms) or {}
+if not dd.get("models"): print("not-needed"); sys.exit()
+block = re.compile(r"^# ---- models helpers.*?^# ---- end models helpers ----$", re.S | re.M)
+m = block.search(ms); t = block.search(tpl)
+print("absent" if not m else "current" if m.group(0) == t.group(0) else "stale")
+PY
+)"
+    case "$mh" in
+      current) ok models-helpers-current "pasted block equals the template" ;;
+      not-needed) ok models-helpers-current "design: block has no models: map yet" ;;
+      absent) bad models-helpers-current "design: block has a models: map but the manuscript has no pasted models helpers — paste .claude/templates/models-helpers.R.txt below the claims helpers and call rc_assert_windows() in each model chunk" ;;
+      *) bad models-helpers-current "pasted models helpers differ from the template — re-paste from .claude/templates/models-helpers.R.txt" ;;
+    esac
+  fi
+
   # The pre-commit gate is a git hook, installed by apply.sh as core.hooksPath. A hooksPath that names
   # a missing directory runs no hook and the commit still succeeds — which is exactly what a fresh
   # git worktree without the links gets, so the link must be checked, not just the config.

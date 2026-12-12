@@ -15,6 +15,10 @@ design:
   sample: ["units observed before and after the rule"]
   hypotheses:
     H1: {estimand: "ATT", outcome: y, spec: m_h1, direction: negative}
+  headline: M1
+  models:
+    M1: {outcome: y, comparison: within-unit, baseline: ["2018/2019"], post: ["2020/2021"], seasonality: none, chunks: [estimate-main]}
+    M2: {outcome: y, comparison: cross-unit, baseline: ["2018/2019"], post: ["2020/2021"], seasonality: none, chunks: [robustness-alt], reference: headline}
   checks:
     power: {mde: 0.02, target_effect: 0.03, file: explorations/power.qmd}
     size: {rejection_at_0.10: 0.104, reps: 500, file: explorations/size.qmd}
@@ -22,6 +26,16 @@ format: pdf
 ---
 
 Body text.
+
+```{r}
+#| label: estimate-main
+m1 <- 1
+```
+
+```{r}
+#| label: robustness-alt
+m2 <- 2
+```
 """
 
 class TestBlock(unittest.TestCase):
@@ -30,7 +44,7 @@ class TestBlock(unittest.TestCase):
         self.assertTrue(b.startswith("design:"))
         self.assertNotIn("format:", b); self.assertNotIn("title:", b)
     def test_span(self):
-        self.assertEqual(db.design_span(BASE), (3, 14))
+        self.assertEqual(db.design_span(BASE), (3, 18))
     def test_no_front_matter_or_block(self):
         self.assertIsNone(db.design_block("Body only\n"))
         self.assertIsNone(db.design_hash("---\ntitle: x\n---\n"))

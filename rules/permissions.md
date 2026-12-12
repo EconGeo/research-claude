@@ -97,7 +97,7 @@ read; this file exists so the registry is readable in a linked project.
 - **ESCALATION_TARGET:** user
 - **QUALITY_WEIGHT:** 25 (strategy)
 - **CONDITIONAL:** no
-- **WRITES:** `quality_reports/strategy/`
+- **WRITES:** `quality_reports/strategy/`, `quality_reports/memo_amendments/`
 
 ### strategist-critic
 
@@ -197,6 +197,7 @@ read; this file exists so the registry is readable in a linked project.
   - ≥1 chunk(s) labelled `tbl-*` — produced by `/analyze`
   - `quarto render` exit 0
   - the manuscript's `design:` block is signed and unchanged (or the project has none yet)
+  - a model sweep is recorded over the current model chunks and no spec finding is open — produced by `/review`
 - **PRODUCES:**
   - `quarto render` exit 0
   - `prose_number_check.py` exit 0
@@ -333,6 +334,18 @@ read; this file exists so the registry is readable in a linked project.
 - **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** extraction
 - **REQUIRES:** nothing beyond the research idea
 - **PRODUCES:**
+- **CRITIC:** none
+- **ESCALATION_TARGET:** user
+- **QUALITY_WEIGHT:** 0 (none)
+- **CONDITIONAL:** no
+- **WRITES:** 
+
+### model-auditor
+
+- **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** audit
+- **REQUIRES:** nothing beyond the research idea
+- **PRODUCES:**
+  - `quality_reports/audits/model_sweep_*_*.md` — produced by `/review`
 - **CRITIC:** none
 - **ESCALATION_TARGET:** user
 - **QUALITY_WEIGHT:** 0 (none)
