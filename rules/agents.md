@@ -183,3 +183,11 @@ check, and `pre` for the manuscript component only — a stale strategy or refer
 there, never blocking). A fix made while review is stale is closed with `ledger close ID --pending`
 and settles to the commit that ends the stale window. A decline or a proposal decision is a
 ruling and is logged (core rule 16).
+
+**Spec or text (core rule 17).** Every critic finding carries a label, SPEC or TEXT, and the
+session passes it to `ledger add --kind spec|text`. strategist-critic, coder-critic, writer-critic
+and the referees label each finding; when unsure it is SPEC. For each open spec finding the
+session asks the author one standalone question in this form, and only this form: "Model X does Y;
+the main model does Z; consequence: …; fix or keep?" Bundling it with other items, or asking
+whether the text may say something, is the failure this rule exists for. A spec finding is closed
+by a fix or by the author's own words (`approve keep: F-NNN: <words>`), never by a disclosure.

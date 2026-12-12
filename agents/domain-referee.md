@@ -160,6 +160,7 @@ Return this as your final response. Do NOT write any files yourself — the disp
 
 **Dimension:** [#]
 **Severity:** [MAJOR]
+**Kind:** SPEC | TEXT (SPEC: what a model estimates — baseline or reference period, comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or dates; TEXT: everything else; when unsure, SPEC)
 **Description:** [2-3 sentences: what's the issue?]
 **Why this matters:** [1 sentence: how does this affect the paper's claim?]
 **What would change my mind:** [Specific actionable ask.]

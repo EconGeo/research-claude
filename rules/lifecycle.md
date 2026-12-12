@@ -96,6 +96,7 @@ renders; exit 0 once the log is written).
 | `chunk` | at least `min` chunks in the declared manuscript have a `#| label:` matching `label_glob` |
 | `no-source` | no `source()` call inside any chunk (INV-19b) |
 | `design-lock` | the `design:` block is signed and unchanged, or the manuscript has no `design:` block and no lock exists |
+| `model-sweep` | a sweep recorded with `pipeline.py sweep record` covers the model chunks as they stand (its stored sha256 of the model-chunk code equals the current one) and the ledger holds no open spec finding; a manuscript with no model chunk passes. On the registry only for `writer`; `score --gate submission` applies it too |
 | `ledger-closed` | no row in `quality_reports/findings_ledger.md` for the creator is `open`, `proposal: pending` or `proposal: accepted`; appended automatically to `post` for every agent with a critic, like `critic-ran`. No ledger file passes |
 | `any_of` | at least one of the listed predicates passes |
 

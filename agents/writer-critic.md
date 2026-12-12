@@ -46,6 +46,10 @@ Review the declared manuscript (`python3 .claude/scripts/pipeline.py manuscript`
 ## Report
 Return the scored report in the template's report format, plus the Claim–Evidence Table, as your final response. Do NOT write any files yourself — the dispatching skill saves the report to `quality_reports/reviews/writer-critic_<date>.md` and the table to the path above.
 
+## Label every finding SPEC or TEXT
+
+Start each finding with **SPEC** or **TEXT**. SPEC: what a model estimates — baseline or reference period, comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or dates. TEXT: everything else. When unsure, SPEC. For a SPEC finding name the model, what it does, what the main (headline) model does, and the consequence for the result; the session puts it to the author as one fix-or-keep question and never closes it by a wording change (core rule 17). A model whose windows differ from the headline's with no `deviation:` in the design block's `models:` map is a SPEC finding even when the code is faithful to the memo.
+
 ## Three Strikes
 Strike 3 → escalates to the **User**: "The manuscript has structural issues beyond prose polish: [specific]. Redraft [section] or revisit [strategy/results]?"
 

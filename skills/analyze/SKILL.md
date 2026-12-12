@@ -61,7 +61,7 @@ It returns its report as text; session saves it to
 `quality_reports/reviews/coder-critic_<date>.md` first, then records its score:
 `python3 .claude/scripts/pipeline.py state record-score code <score> --critic coder-critic --deductions <total> --report quality_reports/reviews/coder-critic_<date>.md`.
 Then add one ledger row per finding in the report:
-`python3 .claude/scripts/pipeline.py ledger add --creator <creator> --report <report path> --location <chunk or line> --finding "<finding>"`.
+`python3 .claude/scripts/pipeline.py ledger add --creator <creator> --report <report path> --location <chunk or line> --kind spec|text --finding "<finding>"` (`--kind` from the critic's SPEC/TEXT label).
 Three rounds maximum (`pipeline.py state strike data-engineer` after each failing round;
 escalation target from the registry).
 
@@ -70,8 +70,8 @@ Dispatch **coder**: `estimate-*`, `robustness-*`, `tbl-*`, `fig-*` chunks per
 `.claude/skills/analyze/templates/chunk-structure.md`; render clean; prose check clean. Log,
 run `dispatch-ok` and `critic-inputs` (and `critic-context` from round 2), dispatch
 **coder-critic** with the log path, save its returned report to
-`quality_reports/reviews/coder-critic_<date>.md`, record the score, then add one `ledger add` row
-per finding. Three rounds maximum
+`quality_reports/reviews/coder-critic_<date>.md`, record the score, then add one `ledger add --kind spec|text` row
+per finding; each open SPEC finding goes to the author as its own fix-or-keep question (core rule 17). Three rounds maximum
 (`pipeline.py state strike coder` after each failing round; escalation target from the registry).
 
 ### Step 4: What coder-critic checks

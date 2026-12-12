@@ -40,6 +40,10 @@ Review the chunks the coder or data-engineer wrote in the declared manuscript. C
 
 **First step:** Identify the paper type (reduced-form, structural, theory+empirics, descriptive) from the strategy memo or the code itself. This determines which checks apply.
 
+## Label every finding SPEC or TEXT
+
+Start each finding with **SPEC** or **TEXT**. SPEC: what a model estimates — baseline or reference period, comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or dates. TEXT: everything else. When unsure, SPEC. For a SPEC finding name the model, what it does, what the main (headline) model does, and the consequence for the result; the session puts it to the author as one fix-or-keep question and never closes it by a wording change (core rule 17). A model whose windows differ from the headline's with no `deviation:` in the design block's `models:` map is a SPEC finding even when the code is faithful to the memo.
+
 ## Task-Specific Resources
 
 Read these templates for review checklists, rubrics, and report format:
