@@ -40,6 +40,22 @@ class DesignCase(unittest.TestCase):
             rc, out = run("pre", agent, root=self.t)
             self.assertEqual(rc, 1, out); self.assertIn("design-lock: NOT-RETROFITTED", out)
             self.assertIn("approve design sign", out)
+    def test_design_exempt_passes_status_and_predicates(self):
+        # Author ruling 2026-12-11: a pre-pipeline paper may carry `design-exempt: <reason>`.
+        self.ms.write_text("---\ntitle: x\n---\nbody\n")
+        (self.t / "CLAUDE.md").write_text("manuscript: m.qmd\ndesign-exempt: begun before the pipeline\n")
+        rc, out = self.status(); self.assertEqual(rc, 0, out)
+        self.assertIn("EXEMPT", out); self.assertIn("begun before the pipeline", out)
+        for agent in ("coder", "writer"):
+            out = run("pre", agent, root=self.t)[1]
+            self.assertIn("design-lock: EXEMPT", out); self.assertNotIn("MISSING design-lock", out)
+    def test_design_exempt_ignored_when_a_block_exists(self):
+        (self.t / "CLAUDE.md").write_text("manuscript: m.qmd\ndesign-exempt: begun before the pipeline\n")
+        rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("UNSIGNED", out)
+    def test_empty_design_exempt_does_not_exempt(self):
+        self.ms.write_text("---\ntitle: x\n---\nbody\n")
+        (self.t / "CLAUDE.md").write_text("manuscript: m.qmd\ndesign-exempt:\n")
+        rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("NOT-RETROFITTED", out)
     def test_unsigned_fails(self):
         rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("UNSIGNED", out)
     def test_sign_refused_without_token(self):

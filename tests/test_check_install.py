@@ -113,6 +113,15 @@ class TestClaudeMdCaps(unittest.TestCase):
     def test_61_lines_fails_when_not_retrofitted(self):
         l = self.line("claude-md-size", "x\n" * 60, self.PLAIN)
         self.assertTrue(l.startswith("FAIL") and "NOT-RETROFITTED" in l and "approve design sign" in l, l)
+    def test_61_lines_warns_when_design_exempt(self):
+        l = self.line("claude-md-size", "design-exempt: begun before the pipeline\n" + "x\n" * 60, self.PLAIN)
+        self.assertTrue(l.startswith("WARN") and "design-exempt" in l, l)
+    def test_design_facts_warn_when_design_exempt(self):
+        l = self.line("claude-md-design-facts", "design-exempt: why\nTreatment date: 2024-10-01\n", self.PLAIN)
+        self.assertTrue(l.startswith("WARN"), l)
+    def test_design_exempt_ignored_when_retrofitted(self):
+        l = self.line("claude-md-size", "design-exempt: why\n" + "x\n" * 60, self.DESIGN)
+        self.assertTrue(l.startswith("FAIL"), l)
     def test_61_lines_warns_with_no_manuscript(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 61).startswith("WARN"))   # no manuscript declared
     def test_60_lines_passes(self):

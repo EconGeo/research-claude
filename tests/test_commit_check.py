@@ -135,6 +135,21 @@ class TestCommitCheck(CommitCase):
         self.unretrofit(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
         rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("cold render", out)
 
+    def exempt(self):
+        c = self.t / "CLAUDE.md"; c.write_text(c.read_text() + "design-exempt: begun before the pipeline\n")
+
+    def test_design_exempt_passes_the_design_line(self):
+        self.unretrofit(); self.exempt(); self.prose(); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("design:", out.split("WARN")[0])
+
+    def test_design_exempt_still_needs_cold_render(self):
+        self.unretrofit(); self.exempt(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("cold render", out)
+
+    def test_design_exempt_prose_literal_still_fails(self):
+        self.unretrofit(); self.exempt(); self.prose("The effect is 0.4372 percent."); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("commit-check: prose", out)
+
     def test_not_retrofitted_prose_literal_fails(self):
         self.unretrofit(); self.prose("The effect is 0.4372 percent."); self.stage(MS)
         rc, out = self.cc(); self.assertEqual(rc, 1, out)

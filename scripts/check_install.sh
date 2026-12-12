@@ -327,7 +327,11 @@ import sys; sys.path.insert(0, sys.argv[1]); import design_block as d
 sys.exit(0 if d.design_block(open(sys.argv[2], encoding="utf-8", errors="ignore").read()) is not None else 1)' "$RC/scripts" "$P/$mf" 2>/dev/null; then retro=bad; fi
   local tail_note=""
   [[ "$cap" == warn ]] && tail_note=" (fails once the paper has a manuscript)"
-  [[ "$cap" == bad && "$retro" == warn ]] && tail_note=" — design: NOT-RETROFITTED: add a design: block to the manuscript front matter and have the author sign it in chat (\`approve design sign\`, core rule 13)"
+  # A paper the author exempted from the design block (`design-exempt:` in CLAUDE.md, ruling
+  # 2026-12-11) keeps its design record in CLAUDE.md, so with no block there both caps only WARN.
+  local exempt=0; grep -qE '^design-exempt:[[:space:]]*[^[:space:]]' "$P/CLAUDE.md" 2>/dev/null && exempt=1
+  [[ "$exempt" -eq 1 && "$cap" == bad && "$retro" == warn ]] && { cap=warn; tail_note=" (design-exempt: the design record is CLAUDE.md)"; }
+  [[ "$exempt" -eq 0 && "$cap" == bad && "$retro" == warn ]] && tail_note=" — design: NOT-RETROFITTED: add a design: block to the manuscript front matter and have the author sign it in chat (\`approve design sign\`, core rule 13)"
   if [[ "$cl" -le 60 ]]; then ok claude-md-size "$cl lines"
   else "$cap" claude-md-size "CLAUDE.md is $cl lines (cap 60) — move dated status and history to a history file under the project docs folder$tail_note"; fi
   # A dated treatment/event or a hypothesis line in CLAUDE.md is a second, unsigned copy of the design.

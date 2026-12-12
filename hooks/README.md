@@ -82,7 +82,8 @@ config but not the links (run `apply.sh --project-dir <worktree> --link`).
   commits. The hook exits 0 with a notice when the git client's PATH has no `python3`. Never
   bypass it with `--no-verify`.
   A manuscript with no `design:` block (NOT-RETROFITTED) fails the check (author ruling
-  2026-12-11), and the prose check and the cold-render receipt apply in full. Design state,
+  2026-12-11), unless the project CLAUDE.md carries `design-exempt: <reason>` (state EXEMPT);
+  either way the prose check and the cold-render receipt apply in full. Design state,
   structure, staging and staleness hold for every paper.
 - `git/post-commit` runs `pipeline.py ledger settle`, closing ledger rows fixed during a stale window.
 
