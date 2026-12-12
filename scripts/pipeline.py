@@ -477,6 +477,19 @@ def critic_context(root: Path, reg, critic: str) -> int:
 NOT_RETRO_FIX = ("add a design: block to the manuscript front matter and have the author sign it in chat "
                  "(`approve design sign`, core rule 13)")
 
+# Author ruling 2026-12-11 (amends the same day's NOT-RETROFITTED ruling): a paper begun before the
+# pipeline may carry a project CLAUDE.md line `design-exempt: <the author's reason>`. With no design:
+# block and no lock its state is EXEMPT, which passes design status, the design-lock predicate and
+# commit-check's design line; every other gate (prose, cold-render receipt, structure, sweep, ledger)
+# applies in full. A paper with a block or a lock is never exempt: the line is ignored there.
+DESIGN_OK = ("SIGNED", "EXEMPT")
+
+def design_exempt(root: Path) -> Optional[str]:
+    claude = root / "CLAUDE.md"
+    if not claude.exists(): return None
+    hits = re.findall(r"^design-exempt:[ \t]*(\S.*?)[ \t]*$", claude.read_text(errors="ignore"), re.M)
+    return hits[0] if hits else None
+
 def design_state(root: Path, ms: Path, text: Optional[str] = None) -> Tuple[str, str]:
     h = dsb.design_hash(ms.read_text() if text is None else text)
     bad = ("CHANGED", "design_lock.json unreadable — restore it from git or ask the author")
@@ -486,6 +499,8 @@ def design_state(root: Path, ms: Path, text: Optional[str] = None) -> Tuple[str,
         except (ValueError, OSError): return bad
         need = ("hash", "block") + (("reason",) if isinstance(lock, dict) and lock.get("status") == "unlocked" else ())
         if not isinstance(lock, dict) or any(k not in lock for k in need): return bad
+    if lock is None and h is None and design_exempt(root):
+        return "EXEMPT", f"no design: block; author exemption in CLAUDE.md: {design_exempt(root)}"
     if lock is None:
         return ("NOT-RETROFITTED", "no design: block and no lock") if h is None else \
                ("UNSIGNED", "design: block present, never signed — the author approves in chat (`approve design sign`)")
@@ -519,7 +534,7 @@ def design_cmd(root: Path, a) -> int:
     if a.op == "status":
         print(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
         for n in dsb.power_size_notes(text): print("  " + n)
-        return 0 if st == "SIGNED" else 1
+        return 0 if st in DESIGN_OK else 1
     if a.op == "seed-amendment":
         if not all((a.date, a.field, a.old, a.new, a.reason)):
             sys.exit("usage: design seed-amendment --date YYYY-MM-DD --field F --old O --new N --reason R")
@@ -681,7 +696,7 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
         return True, "no-source: clean (INV-19)"
     if t == "design-lock":
         st, why = design_state(root, ctx.ms)
-        return st == "SIGNED", f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
+        return st in DESIGN_OK, f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
     if t == "model-sweep":
         return sweep_status(root)
     if t == "ledger-closed":
@@ -1008,6 +1023,15 @@ def close_spec(root: Path, path: Path, a, row: Dict[str, str]) -> int:
             print(f"ledger close: {a.sha} is not a commit in this repository"); return 1
         full = _git(root, "rev-parse", a.sha + "^{commit}")[1].strip()
         rc_new, new = _git(root, "show", f"{full}:{ms_rel}"); rc_old, old = _git(root, "show", f"{full}^:{ms_rel}")
+        # A finding located in an exploration (`explorations/…`) is fixed by a commit that changes that
+        # exploration's own code; any other spec finding by a commit that changes manuscript R-chunk code.
+        loc = row.get("location", "").strip()
+        if loc.startswith("explorations/"):
+            top = "/".join(loc.split()[0].rstrip(":,;").split("/")[:2])
+            files = _git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", full)[1].split("\n")
+            if any(f.startswith(top.rstrip("/")) and f.endswith((".R", ".py", ".jl", ".qmd", ".Rmd")) for f in files):
+                fl.set_status(path, a.id, "closed " + full[:7], a.guard); print(f"ledger: {a.id} -> closed {full[:7]}"); return 0
+            print(f"ledger close: {full[:7]} changes no code under {top} — the finding is located in that exploration"); return 1
         if rc_new != 0 or (rc_old == 0 and _r_chunk_bodies(old) == _r_chunk_bodies(new)):
             print(f"ledger close: {full[:7]} changes no R-chunk code in {ms_rel} — a wording or disclosure change does not close a spec finding; "
                   "change the model, or the author keeps it (`approve keep: F-NNN: <words>`)"); return 1
@@ -1213,7 +1237,7 @@ def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: s
     probs: List[str] = list(oversize or []) + list(spec_probs or []); warns: List[str] = list(spec_warns or [])
     label_re = model_label_re(root)
     st, why = design_state(root, ms, text)
-    if st != "SIGNED": probs.append(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
+    if st not in DESIGN_OK: probs.append(f"design: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else ""))
     # A manuscript with no design: block FAILS (author ruling 2026-12-11, superseding the 2026-09-28
     # ruling for the design block): the prose check and the cold-render receipt apply in full.
     if (root / fp_rel).exists() and _git(root, "diff", "--quiet", "--", fp_rel)[0] == 1:

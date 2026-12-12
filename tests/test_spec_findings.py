@@ -89,6 +89,20 @@ class TestSpecClosure(SpecCase):
         rc, out = self.ledger("close", fid, "--sha", sha, "--guard", "rc_assert_windows in estimate-main")
         self.assertEqual(rc, 0, out); self.assertEqual(self.rows()[fid]["status"], "closed " + sha[:7])
 
+    def test_an_exploration_finding_closes_by_a_commit_to_that_explorations_code(self):
+        d = self.t / "explorations" / "m10"; d.mkdir(parents=True); (d / "03.R").write_text("x <- 1\n")
+        git(self.t, "add", "-A"); git(self.t, "commit", "-qm", "e", "--no-verify")
+        rc, out = self.ledger("add", "--creator", "coder", "--report", "r.md", "--location", "explorations/m10/03.R 7-13",
+                              "--kind", "spec", "--finding", "no reduction check", root=self.t) if False else run(
+            "ledger", "add", "--creator", "coder", "--report", "r.md", "--location", "explorations/m10/03.R 7-13", "--kind", "spec",
+            "--finding", "no reduction check", root=self.t)
+        fid = out.strip().split()[-1]
+        sha = self.prose_commit()
+        self.assertEqual(self.ledger("close", fid, "--sha", sha)[0], 1)          # prose commit: not that code
+        (d / "03.R").write_text("x <- 2\n"); git(self.t, "add", "-A"); git(self.t, "commit", "-qm", "fix", "--no-verify")
+        sha = git(self.t, "rev-parse", "HEAD").stdout.strip()
+        rc, out = self.ledger("close", fid, "--sha", sha); self.assertEqual(rc, 0, out)
+
     def test_close_by_chunk_needs_the_chunk_to_have_changed_since_the_finding(self):
         fid = self.add()
         rc, out = self.ledger("close", fid, "--chunk", "estimate-main")
