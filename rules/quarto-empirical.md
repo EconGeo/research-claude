@@ -179,17 +179,9 @@ resolve under the root.
 `pipeline.py` compares that file with the fingerprint each score was earned under to decide which
 reviews a re-estimation reopens (core rule 15).
 
-**Design changes are disclosed in the paper.** Once `quality_reports/design_amendments.csv` has
-a row, the manuscript carries this chunk, cited in the prose with `@tbl-design-changes`; the
-author writes the prose around it:
-
-```r
-#| label: tbl-design-changes
-#| cache: false
-#| tbl-cap: "Changes to the research design"
-design_changes <- read.csv(here("quality_reports/design_amendments.csv"), stringsAsFactors = FALSE)
-knitr::kable(design_changes, col.names = c("Date", "Field", "Before", "After", "Reason"))
-```
+**Design changes stay out of the paper.** `quality_reports/design_amendments.csv` tracks every
+change to the design block for the author. No chunk reads it and no prose, table, response letter
+or other submitted document reports it (author ruling 2026-12-15).
 
 **Result words.** Every significance, direction, comparison or universality word beside a value
 is helper output (`rc_sig`, `rc_stars`, `rc_dir`, `rc_cmp`, `rc_num`, `rc_pct`), a raw inline

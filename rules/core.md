@@ -61,7 +61,8 @@ enforces; `[judgment]` marks one nothing checks.
     The author approves with one line of their own message — `approve design sign`, or
     `approve design unlock: <reason>` — which issues a one-time token; only then does the
     session run `pipeline.py design sign|unlock`. Every amendment is recorded in
-    `quality_reports/design_amendments.csv` and disclosed by a `tbl-design-changes` chunk.
+    `quality_reports/design_amendments.csv`, an internal working record: it is never printed or
+    described in the paper, the response letter or any other submitted document.
     Adjusting a model after seeing results is normal; recording it is what is required.
     A manuscript with no `design:` block fails the gates (`design status`, the design-lock
     predicate, commit-check, check_install) — author ruling 2026-12-11 — unless the project

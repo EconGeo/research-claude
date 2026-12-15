@@ -42,6 +42,8 @@ These override anything below that reads otherwise.
    `quality_reports/design_amendments.csv` (date, field, old, new, reason) and a readable entry to
    `design_amendments.md`. A `tbl-design-changes` chunk renders the CSV; once any amendment
    exists, the commit check fails without that chunk. The author writes the prose around it.
+   **Withdrawn 2026-12-15 by the author:** the record only tracks the work and never appears in a
+   submitted document. The CSV and `.md` stay; the chunk and the commit check are removed.
 10. **Power and size checks run in `explorations/`,** not in the manuscript
     (`rules/readable-code.md` §5). Their results are recorded in `design.checks` at signing and
     re-run on an amendment that touches the inference rule, sample, treatment or outcome.

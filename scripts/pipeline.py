@@ -1272,8 +1272,6 @@ def _commit_check_staged(root: Path, ms: Path, ms_rel: str, fp_rel: str, text: s
         else: probs.append(stale["manuscript"])
     for c, r in stale.items():
         if c != "manuscript": warns.append(f"WARN stale: {c} — {r}")
-    if dsb.amendment_count(root) > 0 and "tbl-design-changes" not in chunk_labels(tmp):
-        probs.append("design amendments are recorded but the manuscript has no chunk labelled tbl-design-changes")
     for w in warns: print(w)
     for p in probs: print("commit-check: " + p)
     print("commit-check: " + ("FAIL" if probs else "ok")); return 1 if probs else 0

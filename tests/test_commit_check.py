@@ -214,15 +214,12 @@ class TestCommitCheck(CommitCase):
         rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("0.9191", out); self.assertNotIn(".commit-check-", out)
         self.assertFalse(list(self.t.glob(".commit-check-*")))
 
-    def test_amendments_need_table_chunk(self):
+    def test_amendments_need_no_table_in_the_manuscript(self):
         (self.t / "quality_reports" / "design_amendments.csv").write_text(
             "date,field,old,new,reason\n2026-01-01,cluster,a,b,why\n")
         self.commit_plain("quality_reports/design_amendments.csv")
         self.prose(); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 1); self.assertIn("tbl-design-changes", out)
-        self.ms().write_text(self.ms().read_text() + "\nSee @tbl-design-changes.\n\n```{r}\n#| label: tbl-design-changes\nx <- 1\n```\n")
-        self.receipt(); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out)
+        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("design-changes", out)
 
 
 class TestRenderCold(CommitCase):

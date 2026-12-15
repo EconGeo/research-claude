@@ -6,8 +6,8 @@ text is what an edit changes. Normalising drops comments, blank lines, trailing 
 CR, so cosmetic edits keep the hash and any value edit changes it. Known limit: a ` #` inside a
 quoted value is read as a comment.
 
-Amendments (spec §0.9) are recorded once, as CSV rows (date, field, old, new, reason) that the
-manuscript's `tbl-design-changes` chunk renders, plus a readable Markdown entry with the diff.
+Amendments (spec §0.9) are recorded once, as CSV rows (date, field, old, new, reason), plus a
+readable Markdown entry with the diff. Both are internal records, never printed in the paper.
 """
 from __future__ import annotations
 import csv, difflib, hashlib, json, re
@@ -152,7 +152,7 @@ def append_amendments(root: Path, rows: List[Dict[str, str]], heading: str, diff
     md = root / AMEND_MD_REL
     if not md.exists():
         md.write_text("# Design amendments\n\nAppend-only. Written by `pipeline.py design sign` and "
-                      "`design seed-amendment`; the manuscript's `tbl-design-changes` chunk renders the CSV.\n")
+                      "`design seed-amendment`. Internal record; never part of a submitted document.\n")
     body = "".join(f"- `{r['field']}`: {r['old'] or '(none)'} → {r['new'] or '(none)'}\n" for r in rows)
     reason = rows[0]["reason"] if rows else ""
     with md.open("a") as f:

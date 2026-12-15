@@ -172,21 +172,9 @@ class TestDesignLock(DefectCase):
         rc, out = run("design", "sign", "--signer", "fixture", root=self.t); self.assertEqual(rc, 0, out)
         self.assertIn("amendment row(s) recorded", out)
 
-    def test_amendment_without_the_design_changes_table(self):
+    def test_amendment_needs_no_table_in_the_manuscript(self):
+        """The amendment record is internal: a recorded amendment asks nothing of the manuscript."""
         self.init_git(); self.amend_sample(); git(self.t, "add", "-A")
-        rc, out = run("commit-check", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("tbl-design-changes", out)
-
-    @render_test
-    def test_amendment_with_the_design_changes_table(self):
-        """(render) Adding the chunk changes chunk code, so the commit needs a cold render too."""
-        self.init_git(); self.amend_sample()
-        self.plant("# Conclusion", "@tbl-design-changes lists the changes to the research design.\n\n"
-                   "```{r}\n#| label: tbl-design-changes\n#| cache: false\n#| tbl-cap: \"Changes to the research design\"\n"
-                   "design_changes <- read.csv(here(\"quality_reports/design_amendments.csv\"), stringsAsFactors = FALSE)\n"
-                   "knitr::kable(design_changes, col.names = c(\"Date\", \"Field\", \"Before\", \"After\", \"Reason\"))\n"
-                   "```\n\n# Conclusion")
-        rc, out = run("render", "--cold", root=self.t); self.assertEqual(rc, 0, out)
-        git(self.t, "add", "-A")
         rc, out = run("commit-check", root=self.t); self.assertEqual(rc, 0, out)
 
 
