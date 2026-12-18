@@ -7,6 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests")); sys.path.insert(0, str(ROOT / "scripts"))
 from test_design_block import BASE, seed_premises
 from test_design_lock import run
+from premise_review_sim import simulate_premise_review, report_text, write_receipt
 import author_token as tok, design_block as dsb, premise_registry as pr
 
 class PremiseCase(unittest.TestCase):
@@ -19,7 +20,8 @@ class PremiseCase(unittest.TestCase):
         self.ms = self.t / "m.qmd"; self.ms.write_text(BASE)
     def tearDown(self): shutil.rmtree(self.t)
     def p(self, *a): return run("premise", *a, root=self.t)
-    def sign(self):
+    def sign(self, review=True):
+        if review: simulate_premise_review(self.t)
         tok.issue(self.t, "sign", None, dsb.design_hash(self.ms.read_text()))
         return run("design", "sign", "--signer", "author", root=self.t)
     def source(self, sid, sentence, text):
@@ -131,6 +133,8 @@ class TestExemptAndStrategy(PremiseCase):
         (self.t / "CLAUDE.md").write_text("manuscript: m.qmd\ndesign-exempt: begun before the pipeline\n")
         rc, out = run("premise", "gate", root=self.t); self.assertEqual(rc, 1); self.assertIn("no premise registry", out)
         self.register_verified()
+        rc, out = run("premise", "gate", root=self.t); self.assertEqual(rc, 1); self.assertIn("no premise-critic review", out)
+        rc, out = simulate_premise_review(self.t); self.assertEqual(rc, 0, out)
         rc, out = run("premise", "gate", root=self.t); self.assertEqual(rc, 0, out)
     def test_strategy_stage_needs_registration_before_a_block_exists(self):
         ms = "---\ntitle: x\n---\nbody\n"; self.ms.write_text(ms)
@@ -140,6 +144,81 @@ class TestExemptAndStrategy(PremiseCase):
         self.p("add", "--kind", "treatment", "--claim", "Units outside the rule are untreated")
         self.p("add", "--kind", "date", "--claim", "The rule took effect 2020-01-01")
         ok, desc = ctx_ok(); self.assertTrue(ok, desc)
+
+class TestPremiseCritic(PremiseCase):
+    """A4: an independent premise-critic review, bound to the registry and the design: block as they stand."""
+    REP = "quality_reports/reviews/premise-critic_2000-01-01.md"
+    def save_report(self, text):
+        rep = self.t / self.REP; rep.parent.mkdir(parents=True, exist_ok=True); rep.write_text(text)
+    def read_all(self):
+        span = dsb.design_span(self.ms.read_text())
+        reg = self.t / pr.PREMISES_REL
+        write_receipt(self.t, [(reg, (1, len(reg.read_text().splitlines()))), (self.ms, (1, span[1]))])
+    def review(self): return self.p("review", "--report", self.REP)
+    def test_sign_refused_without_a_review(self):
+        self.register_verified()
+        rc, out = self.sign(review=False); self.assertEqual(rc, 1); self.assertIn("no premise-critic review recorded", out)
+    def test_review_refused_unless_the_critic_read_the_registry_and_the_block(self):
+        self.register_verified(); self.save_report(report_text(["P-001", "P-002"]))
+        rc, out = self.review(); self.assertEqual(rc, 1); self.assertIn("premise-critic has not read", out)
+        self.assertIn("premises.md", out); self.assertIn("m.qmd", out)
+    def test_a_read_of_an_earlier_registry_does_not_count(self):
+        self.register_verified(); self.read_all()
+        self.p("add", "--kind", "coverage", "--claim", "Data start in 2015")
+        self.save_report(report_text(["P-001", "P-002", "P-003"]))
+        rc, out = self.review(); self.assertEqual(rc, 1); self.assertIn("has not read", out)
+    def test_every_premise_needs_a_verdict_and_two_searches_in_two_places(self):
+        self.register_verified(); self.read_all()
+        self.save_report(report_text(["P-001"]))
+        rc, out = self.review(); self.assertEqual(rc, 1); self.assertIn("no `VERDICT P-002:`", out)
+        self.save_report(report_text(["P-001", "P-002"], searches=1))
+        rc, out = self.review(); self.assertEqual(rc, 1); self.assertIn("two different places", out)
+    def test_the_critic_must_look_for_unregistered_premises(self):
+        self.register_verified(); self.read_all()
+        self.save_report(report_text(["P-001", "P-002"]).replace("UNREGISTERED: none\n", ""))
+        rc, out = self.review(); self.assertEqual(rc, 1); self.assertIn("UNREGISTERED:", out)
+    def test_report_must_be_a_saved_premise_critic_review(self):
+        self.register_verified(); self.read_all()
+        (self.t / "elsewhere.md").write_text(report_text(["P-001", "P-002"]))
+        rc, out = self.p("review", "--report", "elsewhere.md"); self.assertEqual(rc, 1); self.assertIn("premise-critic_<YYYY-MM-DD>", out)
+    def test_mls_pin_shape_the_critic_contradicts_an_upheld_challenge(self):
+        # The registry's own challenge upheld "untreated"; the critic's own archive search finds the
+        # compensation timeline. Sign is refused until the contradiction is recorded and the design changes.
+        self.register_verified()
+        rc, out = simulate_premise_review(self.t, verdicts={"P-001": "CONTRADICTED"}); self.assertEqual(rc, 0, out)
+        self.assertIn("1 CONTRADICTED", out)
+        rc, out = self.sign(review=False); self.assertEqual(rc, 1); self.assertIn("premise-critic found P-001 CONTRADICTED", out)
+    def test_unsupported_and_unregistered_block(self):
+        self.register_verified()
+        simulate_premise_review(self.t, verdicts={"P-002": "UNSUPPORTED"}, unregistered="comparison market C is untreated (models.M2)")
+        rc, out = self.sign(review=False); self.assertEqual(rc, 1)
+        self.assertIn("P-002 UNSUPPORTED", out); self.assertIn("unregistered premise: comparison market C", out)
+    def test_a_registry_change_after_the_review_makes_it_stale(self):
+        self.register_verified(); simulate_premise_review(self.t)
+        self.p("add", "--kind", "coverage", "--claim", "Data start in 2015")
+        rc, out = self.sign(review=False); self.assertEqual(rc, 1); self.assertIn("registry changed after the premise-critic review", out)
+    def test_a_design_change_after_the_review_makes_it_stale(self):
+        self.register_verified(); simulate_premise_review(self.t)
+        self.ms.write_text(BASE.replace("cluster: region", "cluster: state"))
+        rc, out = self.sign(review=False); self.assertEqual(rc, 1); self.assertIn("design: block changed after the premise-critic review", out)
+    def test_review_record_is_pipeline_only(self):
+        import subprocess, json, os
+        payload = {"tool_name": "Write", "tool_input": {"file_path": str(self.t / "quality_reports" / "premise_review.json"), "content": "{}"}}
+        r = subprocess.run([sys.executable, str(ROOT / "hooks" / "design-guard.py")], input=json.dumps(payload),
+                           capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.t)})
+        self.assertIn("deny", r.stdout)
+    def test_read_receipts_cannot_be_forged(self):
+        import subprocess, json, os
+        def guard(payload):
+            return subprocess.run([sys.executable, str(ROOT / "hooks" / "design-guard.py")], input=json.dumps(payload),
+                                  capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.t)}).stdout
+        rcpt = str(self.t / "quality_reports" / "reads" / "premise-critic" / "x.json")
+        self.assertIn("deny", guard({"tool_name": "Write", "tool_input": {"file_path": rcpt, "content": "{}"}}))
+        for cmd in ("echo '{}' > quality_reports/reads/premise-critic/x.json", "cp /tmp/x quality_reports/reads/premise-critic/",
+                    "python3 -c 'open(\"quality_reports/reads/premise-critic/x.json\",\"w\")'", "rm -rf quality_reports/reads"):
+            self.assertIn("deny", guard({"tool_name": "Bash", "tool_input": {"command": cmd}}), cmd)
+        for cmd in ("cat quality_reports/reads/premise-critic/x.json", "ls quality_reports/reads/premise-critic"):
+            self.assertNotIn("deny", guard({"tool_name": "Bash", "tool_input": {"command": cmd}}), cmd)
 
 if __name__ == "__main__":
     unittest.main()

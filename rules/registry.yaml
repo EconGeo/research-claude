@@ -552,6 +552,26 @@ agents:
     conditional: false
     writes: []
 
+  # Independent premise challenger (plan 2026-12-18, A4; author decision D1): before `design sign`, does its
+  # own searches (ZotPilot, web, archives) against every registered premise and lists unregistered ones. Read-only
+  # with web and ZotPilot tools; the session saves the report and records it with `pipeline.py premise review`,
+  # which the `premises` predicate and `design sign` require (bound to the registry and design: block as they stand).
+  premise-critic:
+    role: infrastructure
+    kind: agent
+    parallel_group: strategy
+    requires: []
+    produces:
+      - type: path
+        glob: quality_reports/reviews/premise-critic_*.md
+        producer: /strategize
+    critic: none
+    escalation_target: user
+    component: none
+    quality_weight: 0
+    conditional: false
+    writes: []
+
   # ── Vendored audits (ai-audit, VENDORED.md) ───────────────────────────────
   # Standalone, user-invoked audits — not gated behind a pipeline stage, not scored, no critic
   # of their own (they ARE the audit). Neither has a Write tool (ai-audit/agents/*.md), so

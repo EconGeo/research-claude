@@ -603,6 +603,16 @@ def premise_cmd(root: Path, a) -> int:
             print(f"{r['id']}  {r['kind']}  {r['status']}  {r['claim']}" + (f"\n    evidence: {r['evidence']}" if r['evidence'] else "")
                   + (f"\n    challenge: {r['challenge']}" if r['challenge'] else ""))
         return 0
+    if op == "review":
+        if not a.report: print("premise review: requires --report quality_reports/reviews/premise-critic_<YYYY-MM-DD>.md"); return 2
+        probs, rec = prem.review_record_problems(root, ms, a.report)
+        if probs: print("premise review: refused — " + "; ".join(probs)); return 1
+        (root / prem.REVIEW_REL).write_text(json.dumps(rec, indent=2) + "\n")
+        counts = {v: sum(1 for x in rec["verdicts"].values() if x == v) for v in prem.REVIEW_VERDICTS}
+        print("premise review: recorded " + rec["report"] + " — " + ", ".join(f"{n} {v}" for v, n in counts.items())
+              + f", {len(rec['unregistered'])} unregistered")
+        for p in prem.review_problems(root, ms.read_text() if ms else None): print("TODO " + p)
+        return 0
     if op == "gate":
         if ms is None: print("premise gate: no declared manuscript"); return 1
         probs = premise_gate(root, ms)
@@ -1514,10 +1524,10 @@ def main() -> int:
     rp.add_argument("--by", choices=["author", "session"], default="session")
     qp = sub.add_parser("question"); qp.add_argument("op", choices=["add"]); qp.add_argument("--text", required=True)
     qp.add_argument("--blocks", required=True)
-    pp = sub.add_parser("premise"); pp.add_argument("op", choices=["add", "challenge", "verify", "show", "gate"])
+    pp = sub.add_parser("premise"); pp.add_argument("op", choices=["add", "challenge", "verify", "review", "show", "gate"])
     pp.add_argument("id", nargs="?"); pp.add_argument("--kind", choices=list(prem.KINDS)); pp.add_argument("--claim")
     pp.add_argument("--evidence"); pp.add_argument("--verdict", choices=list(prem.VERDICTS))
-    pp.add_argument("--search", nargs=3, action="append", metavar=("PLACE", "QUERY", "FOUND"))
+    pp.add_argument("--search", nargs=3, action="append", metavar=("PLACE", "QUERY", "FOUND")); pp.add_argument("--report")
     lg = sub.add_parser("log"); lg.add_argument("agent"); lg.add_argument("--source", default="skill")
     a = ap.parse_args(); root = Path(a.root).resolve()
     if a.cmd == "registry": return registry_check(root)

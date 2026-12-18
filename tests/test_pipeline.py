@@ -58,6 +58,8 @@ def sign_fixture_design(case, root):
     if str(ROOT / "scripts") not in sys.path: sys.path.insert(0, str(ROOT / "scripts"))
     import author_token, design_block
     ms_text = (root / "manuscript_fixture.qmd").read_text()
+    from premise_review_sim import simulate_premise_review
+    rc, out = simulate_premise_review(root); case.assertEqual(rc, 0, out)   # stands in for premise-critic (A4)
     author_token.issue(root, "sign", None, design_block.design_hash(ms_text))
     rc, out = run("design", "sign", "--signer", "fixture", root=root)
     case.assertEqual(rc, 0, out)

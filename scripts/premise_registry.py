@@ -20,6 +20,11 @@ different places (zotero, web, archive, data, other), each with its query and wh
 verdict. A `contradicted` verdict makes the row CONTRADICTED for good — the design drops or replaces
 the premise; a CONTRADICTED row is never verified — and files a standalone question for the author.
 
+An independent premise-critic (A4) runs its own searches against every premise before `design sign`;
+`pipeline.py premise review` records its report (refused without the critic's read receipt for the whole
+registry and the design: block), bound to both as they stand. The gate wants that review fresh, every
+premise CONFIRMED and nothing left unregistered.
+
 The gate (`gate_problems`) is what `design sign`, the `premises` predicate (`pre coder`,
 `post strategist`) and commit-check read. Stdlib only, Python 3.9.
 """
@@ -209,7 +214,8 @@ def gate_problems(root: Path, ms: Optional[Path], design_text: Optional[str], ex
     treatment status and the dates, each VERIFIED with evidence that still checks; the block may hold
     no ASSUMED placeholder; no placebo model may sit on a verified event date. A design-exempt paper
     has no block to name them, so every registered premise must be VERIFIED and the registry must
-    cover the treatment status and the dates (author decision D2, 2026-12-18: no exemption)."""
+    cover the treatment status and the dates (author decision D2, 2026-12-18: no exemption). Either way a
+    fresh premise-critic review must find every premise CONFIRMED and none unregistered (A4)."""
     path = root / PREMISES_REL; reg = by_id(path); probs: List[str] = []
     block = dsb.design_block(design_text) if design_text is not None else None
     if block is None:
@@ -242,6 +248,97 @@ def gate_problems(root: Path, ms: Optional[Path], design_text: Optional[str], ex
             if needs_challenge(r) and challenge_verdict(r["challenge"]) != "upheld":
                 probs.append(f"{r['id']} is VERIFIED without an upheld challenge")
     if block is not None: probs += placebo_problems(design_text, reg)
+    probs += review_problems(root, design_text if block is not None else None)
+    return probs
+
+# ── the premise-critic's review (A4) ────────────────────────────────────────
+# The session saves the premise-critic's report and records it with `pipeline.py premise review`. The
+# record binds the review to the registry's bytes and the design: block as they stood: any later change
+# to either makes it stale, and the gate wants a fresh one. A record is accepted only when the read
+# receipts (hooks/read-gate.py → read_receipts.py) show a premise-critic read the whole registry and the
+# front matter through the design: block, so a review cannot be written by the session itself.
+REVIEW_REL = Path("quality_reports") / "premise_review.json"
+REVIEWER = "premise-critic"
+REVIEW_VERDICTS = ("CONFIRMED", "CONTRADICTED", "UNSUPPORTED")
+_VERDICT_LINE = re.compile(r"^VERDICT\s+(P-\d{3,}):\s*(CONFIRMED|CONTRADICTED|UNSUPPORTED)\b", re.M)
+_SEARCH_LINE = re.compile(r"^SEARCH\s+(P-\d{3,})\s+([a-z]+):\s*(\S.*?)\s*→\s*(\S.*)$", re.M)
+_UNREG_LINE = re.compile(r"^UNREGISTERED:\s*(\S.*)$", re.M)
+_REPORT_NAME = re.compile(r"^premise-critic_\d{4}-\d{2}-\d{2}[A-Za-z0-9_.-]*\.md$")
+
+def _sha(p: Path) -> str:
+    import hashlib
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+def parse_review(report: str) -> Tuple[Dict[str, str], Dict[str, List[Tuple[str, str, str]]], List[str]]:
+    """(verdict per premise, searches per premise, unregistered premises — [] for `none`)."""
+    verdicts: Dict[str, str] = {}
+    for pid, v in _VERDICT_LINE.findall(report): verdicts.setdefault(pid, v)
+    searches: Dict[str, List[Tuple[str, str, str]]] = {}
+    for pid, place, q, f in _SEARCH_LINE.findall(report): searches.setdefault(pid, []).append((place, q, f))
+    unreg = [u.strip() for u in _UNREG_LINE.findall(report) if u.strip().rstrip(".").lower() != "none"]
+    return verdicts, searches, unreg
+
+def review_record_problems(root: Path, ms: Optional[Path], report_rel: str) -> Tuple[List[str], Optional[dict]]:
+    """Why `premise review --report` refuses (problems, None), or ([], the record to write)."""
+    import read_receipts as rr
+    rep = root / report_rel; reg_path = root / PREMISES_REL
+    if not _REPORT_NAME.match(rep.name) or rep.parent != root / "quality_reports" / "reviews" or not rep.is_file():
+        return [f"--report must be an existing quality_reports/reviews/premise-critic_<YYYY-MM-DD>.md"], None
+    if not reg_path.is_file(): return [f"no premise registry ({PREMISES_REL}) to review"], None
+    reg = rows(reg_path)
+    if not reg: return ["the premise registry has no rows to review"], None
+    verdicts, searches, unreg = parse_review(rep.read_text(errors="ignore"))
+    probs: List[str] = []
+    for r in reg:
+        pid = r["id"]
+        if pid not in verdicts:
+            probs.append(f"no `VERDICT {pid}:` line — every registered premise needs a verdict (re-dispatch the critic on the rest)"); continue
+        s = searches.get(pid, [])
+        bad = challenge_problems(s, "upheld")
+        if bad: probs.append(f"{pid}: the critic's own searches — " + "; ".join(bad))
+    if not _UNREG_LINE.search(rep.read_text(errors="ignore")):
+        probs.append("no `UNREGISTERED:` line — the critic lists premises nobody registered, or writes `UNREGISTERED: none`")
+    text = ms.read_text() if ms and ms.exists() else None
+    span = dsb.design_span(text) if text is not None else None
+    read_probs, _ = rr.coverage(root, REVIEWER, reg_path, "text", "")
+    probs += read_probs
+    if span is not None:
+        mp, _ = rr.coverage(root, REVIEWER, ms, "text", "", need=(1, span[1]))
+        probs += [p.replace("the score waits for a full read", "the review waits for a full read of the front matter "
+                            "through the design: block") for p in mp]
+    if probs: return probs, None
+    return [], {"registry_sha256": _sha(reg_path), "design_hash": dsb.design_hash(text) if text is not None else None,
+                "report": rep.relative_to(root).as_posix(), "verdicts": verdicts, "unregistered": unreg,
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+def review_problems(root: Path, design_text: Optional[str]) -> List[str]:
+    """The gate's A4 half: a premise-critic review covers the registry and the design: block as they
+    stand, every premise is CONFIRMED and nothing is left unregistered."""
+    import json
+    fix = ("dispatch premise-critic, save its report to quality_reports/reviews/premise-critic_<date>.md, then "
+           "`pipeline.py premise review --report <that path>`")
+    try: rec = json.loads((root / REVIEW_REL).read_text())
+    except (OSError, ValueError): rec = None
+    if not isinstance(rec, dict): return ["no premise-critic review recorded — " + fix]
+    reg_path = root / PREMISES_REL
+    if not reg_path.is_file() or rec.get("registry_sha256") != _sha(reg_path):
+        return [f"the premise registry changed after the premise-critic review of {str(rec.get('at'))[:10]} — " + fix]
+    dh = dsb.design_hash(design_text) if design_text is not None else None
+    if rec.get("design_hash") != dh:
+        return [f"the design: block changed after the premise-critic review of {str(rec.get('at'))[:10]} — " + fix]
+    if not (root / str(rec.get("report", ""))).is_file():
+        return [f"the recorded premise-critic report {rec.get('report')} no longer exists — " + fix]
+    probs = []
+    for pid, v in sorted((rec.get("verdicts") or {}).items()):
+        if v == "CONTRADICTED":
+            probs.append(f"premise-critic found {pid} CONTRADICTED — record it (`premise challenge {pid} ... --verdict contradicted`, "
+                         "quoting the critic's source) and put the design change to the author")
+        elif v == "UNSUPPORTED":
+            probs.append(f"premise-critic found {pid} UNSUPPORTED — trace it to a source it can read (`premise verify` with new "
+                         "evidence) or drop it from the design, then re-run the review")
+    for u in rec.get("unregistered") or []:
+        probs.append(f"premise-critic found an unregistered premise: {u} — `premise add` it, verify it, name it in "
+                     "design.premises, then re-run the review")
     return probs
 
 def registered_problems(root: Path) -> List[str]:

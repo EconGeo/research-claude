@@ -67,6 +67,9 @@ class DefectCase(FixtureCase):
         git(self.t, "init", "-q", "-b", "main"); git(self.t, "add", "-A"); git(self.t, "commit", "-qm", "base")
 
     def issue(self, op, reason=None):
+        if op == "sign":
+            from premise_review_sim import simulate_premise_review
+            simulate_premise_review(self.t)   # stands in for the premise-critic dispatch (A4)
         tok.issue(self.t, op, reason, dsb.design_hash(self.ms.read_text()))
 
 

@@ -1,6 +1,6 @@
 # Plan: premise and journal-form gates (2026-12-18)
 
-**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). Open: A4, A5, B, C.
+**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). A4 built (premise-critic + `premise review`, same branch). Open: A5, B, C.
 **Evidence:** `docs/audits/2026-12-18_nar-pogm4-forensics.md` (incidents with file:line; ✓ = spot-checked).
 **Governing instruction (author):** "structured, precise, and rigorous — even if it takes more time." When
 accuracy and speed conflict, the gate wins and the work waits.
@@ -88,6 +88,15 @@ strategist-critic.
 - Either way, the checker needs web and ZotPilot tools; Read/Grep/Glob only is the gap today.
 - It does its own searches; it does not judge the memo's account of them.
 - Its findings are SPEC.
+- **Built (2026-12-18):** `agents/premise-critic.md` (Read/Grep/Glob, WebSearch/WebFetch, ZotPilot; registry
+  `role: infrastructure`). `pipeline.py premise review --report quality_reports/reviews/premise-critic_<date>.md`
+  records it in `quality_reports/premise_review.json`, refused unless the critic's read receipt covers the whole
+  registry and the front matter through the `design:` block, every premise has a `VERDICT` and two `SEARCH`
+  lines in two places, and an `UNREGISTERED:` line is present. The record binds the registry's sha256 and the
+  block's design hash; the `premises` gate (design sign, pre coder) wants it fresh, every verdict CONFIRMED and
+  nothing unregistered. Regression case: the MLS PIN shape (registry challenge upheld, critic finds the
+  timeline) is refused at sign. Also closed: `quality_reports/reads/` was writable by a session, so a critic's
+  read could be forged; design-guard now refuses Edit/Write there and Bash writes or interpreters naming it.
 
 **A5. Re-derivation rule for summaries.** A claim about what a source, a script or an earlier result says is
 stated only after reading that source in this session. This is already core rule 3 and the global rule, but

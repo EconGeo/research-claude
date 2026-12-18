@@ -309,6 +309,7 @@ AP_ALLOW = {
     "quality_reports/rulings_log.md":             "rulings log — `pipeline.py ruling add`",
     "quality_reports/reads/*":                    "read receipts — written by hooks/read-gate.py, read by `record-score` (gitignored)",
     "quality_reports/premises.md":                "premise registry — `pipeline.py premise`; gated through the `premises` predicate, not a path glob",
+    "quality_reports/premise_review.json":        "premise-critic review record — `pipeline.py premise review`; read by the `premises` gate",
     "quality_reports/questions_for_author.md":    "hard-stop questions — `pipeline.py question add`",
     "quality_reports/critic_inputs/*.md":         "`pipeline.py critic-context` file — round 2+ context",
     "quality_reports/sources.csv":               "source registry — read by source_check.py and `pipeline.py sources`",

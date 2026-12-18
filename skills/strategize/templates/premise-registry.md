@@ -40,3 +40,21 @@ The `design:` block lists the premises it rests on in `premises: [P-001, ...]` (
 `treatment` and one `date`). `design sign` and `pre coder` refuse while any is not VERIFIED, while the
 block holds `ASSUMED`, or while a placebo model sits on a verified event date. `pipeline.py premise gate`
 lists what is missing.
+
+**Independent review (A4).** Before `design sign` — after the `design:` block is final, `design.checks`
+included — dispatch **premise-critic** in the foreground (`Agent`, `subagent_type=premise-critic`), naming the
+manuscript, `quality_reports/premises.md`, the newest strategy memo and `quality_reports/sources.csv`. It runs
+its own searches against every premise and lists premises nobody registered. Save its returned report at once
+to `quality_reports/reviews/premise-critic_<YYYY-MM-DD>.md`, then:
+
+```bash
+python3 .claude/scripts/pipeline.py premise review --report quality_reports/reviews/premise-critic_<YYYY-MM-DD>.md
+```
+
+The record is refused unless the critic read the whole registry and the front matter through the
+`design:` block (its read receipt), and gave every premise a verdict with two searches in two places.
+It binds the registry and the block as they stand: any later change to either needs a fresh review.
+Then act on each verdict that is not CONFIRMED: CONTRADICTED → `premise challenge … --verdict contradicted`
+quoting the critic's source, and the design change goes to the author; UNSUPPORTED → verify with new
+evidence or drop it from the design; UNREGISTERED → `premise add`, verify, name it in `design.premises`.
+Every one of these is SPEC — never closed by rewording — and each change means a fresh review.

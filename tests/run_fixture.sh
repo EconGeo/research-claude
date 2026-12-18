@@ -52,6 +52,10 @@ run state-init            python3 "$RC/scripts/pipeline.py" --root "$T" state in
 # writes the real one.
 run design-token          python3 -c "import sys, pathlib; sys.path.insert(0, sys.argv[1] + '/scripts'); import author_token, design_block
 root = pathlib.Path(sys.argv[2]); author_token.issue(root, 'sign', None, design_block.design_hash((root / 'manuscript_fixture.qmd').read_text()))" "$RC" "$T"
+# a premise-critic review (plan A4) is recorded before sign; tests/premise_review_sim.py stands in for the
+# dispatch: the read receipt the hook would write, the saved report, then `pipeline.py premise review`.
+expect_fail design-sign-unreviewed python3 "$RC/scripts/pipeline.py" --root "$T" design sign --signer fixture
+run premise-review        python3 "$RC/tests/premise_review_sim.py" "$T"
 run design-sign           python3 "$RC/scripts/pipeline.py" --root "$T" design sign --signer fixture
 run design-signed         bash -c "python3 '$RC/scripts/pipeline.py' --root '$T' design status | grep -q 'design: SIGNED'"
 run fingerprint-stub      bash -c "printf '{\"estimates_hash\": \"fixture\", \"data_hash\": \"fixture\", \"design_hash\": \"fixture\", \"models\": [\"m_main\"]}\n' > '$T/quality_reports/render_fingerprint.json'"

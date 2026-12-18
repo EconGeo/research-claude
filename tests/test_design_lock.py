@@ -3,6 +3,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIPE = ROOT / "scripts" / "pipeline.py"
 sys.path.insert(0, str(ROOT / "tests")); sys.path.insert(0, str(ROOT / "scripts"))
 from test_design_block import BASE, seed_premises
+from premise_review_sim import simulate_premise_review
 import author_token as tok, design_block as dsb
 
 def run(*a, root):
@@ -19,6 +20,7 @@ class DesignCase(unittest.TestCase):
         self.ms = self.t / "m.qmd"; self.ms.write_text(BASE); seed_premises(self.t)
     def tearDown(self): shutil.rmtree(self.t)
     def approve(self, op, reason=None):        # stands in for hooks/design-token.py
+        if op == "sign": simulate_premise_review(self.t)   # stands in for the premise-critic dispatch (A4)
         tok.issue(self.t, op, reason, dsb.design_hash(self.ms.read_text()))
     def sign(self):
         self.approve("sign"); return run("design", "sign", "--signer", "author", root=self.t)
@@ -59,6 +61,7 @@ class DesignCase(unittest.TestCase):
     def test_unsigned_fails(self):
         rc, out = self.status(); self.assertEqual(rc, 1); self.assertIn("UNSIGNED", out)
     def test_sign_refused_without_token(self):
+        simulate_premise_review(self.t)   # the premise gate passes, so the refusal is the token's
         rc, out = run("design", "sign", "--signer", "author", root=self.t)
         self.assertEqual(rc, 1); self.assertIn("no author token", out)
     def test_sign_then_signed_and_token_spent(self):
@@ -67,6 +70,7 @@ class DesignCase(unittest.TestCase):
         self.assertIsNotNone(json.loads((self.t / tok.TOKEN_REL).read_text())["used_at"])
     def test_token_for_another_block_refused(self):
         self.approve("sign"); self.edit("cluster: region", "cluster: state")
+        simulate_premise_review(self.t)   # a fresh premise review of the edited block, so the refusal is the token's
         rc, out = run("design", "sign", "--signer", "author", root=self.t)
         self.assertEqual(rc, 1); self.assertIn("different design block", out)
     def test_sign_requires_checks_to_be_recorded_with_a_file(self):

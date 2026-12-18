@@ -66,7 +66,9 @@ enforces; `[judgment]` marks one nothing checks.
     described in the paper, the response letter or any other submitted document.
     The block's `premises:` list names the registered premises it rests on (treatment status, dates, coverage,
     rules); `design sign` and `pre coder` refuse while any is not VERIFIED in `quality_reports/premises.md`
-    (`pipeline.py premise add|challenge|verify|gate`; untreated/absent premises need a recorded challenge).
+    (`pipeline.py premise add|challenge|verify|gate`; untreated/absent premises need a recorded challenge), or
+    until a `premise-critic` review of the registry and block as they stand finds every premise CONFIRMED
+    and none unregistered (`pipeline.py premise review`).
     Adjusting a model after seeing results is normal; recording it is what is required.
     A manuscript with no `design:` block fails the gates (`design status`, the design-lock
     predicate, commit-check, check_install) — author ruling 2026-12-11 — unless the project

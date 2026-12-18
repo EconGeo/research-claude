@@ -354,6 +354,18 @@ read; this file exists so the registry is readable in a linked project.
 - **CONDITIONAL:** no
 - **WRITES:** 
 
+### premise-critic
+
+- **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** strategy
+- **REQUIRES:** nothing beyond the research idea
+- **PRODUCES:**
+  - `quality_reports/reviews/premise-critic_*.md` — produced by `/strategize`
+- **CRITIC:** none
+- **ESCALATION_TARGET:** user
+- **QUALITY_WEIGHT:** 0 (none)
+- **CONDITIONAL:** no
+- **WRITES:** 
+
 ### civilize-auditor
 
 - **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** audit
