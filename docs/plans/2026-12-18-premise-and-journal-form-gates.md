@@ -1,6 +1,6 @@
 # Plan: premise and journal-form gates (2026-12-18)
 
-**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). A4 built (premise-critic + `premise review`, same branch). Open: A5, B, C.
+**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). A4 built (premise-critic + `premise review`, same branch). A5 built (same branch). Open: B, C.
 **Evidence:** `docs/audits/2026-12-18_nar-pogm4-forensics.md` (incidents with file:line; ✓ = spot-checked).
 **Governing instruction (author):** "structured, precise, and rigorous — even if it takes more time." When
 accuracy and speed conflict, the gate wins and the work waits.
@@ -106,6 +106,13 @@ it is judgment.
   `/submit final`.
 - **Mechanical part (prose side):** a prose sentence about one of our own results must be bound to the model
   (core rule 14 already does this).
+- **Built (2026-12-18):** `scripts/citation_source_check.py` flags every sentence citing a work (`@key`) in a
+  literature, related/prior work, hypothesis, theory, conceptual-framework or framework section (and its
+  subsections; a project may set `paraphrase-sections:`) that is neither in a `.src` span nor carries
+  `<!-- zp:<doc_id>:<chunk> -->`. `post writer` gains two predicates: `citation-sources` (that script) and
+  `verify-claims` (a passing `/verify-claims` recorded over the manuscript's current bytes, claim-verifier
+  completed after the writer's last completion). The writer agent gains ZotPilot so it can read the passage
+  it tags. Theory sections written by the theorist are checked at `post writer`, not `post theorist`.
 
 **A6. Critic read limits fail the category.** A critic report that says it "searched, not read" any part of
 its target scores that category NOT SCORED. `record-score` refuses a pass while any category is NOT SCORED

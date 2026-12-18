@@ -14,7 +14,9 @@ enforces; `[judgment]` marks one nothing checks.
    produces it. `[hook: script-guard]`
 3. **Read before you change or assert.** Before editing the manuscript, read all of it — above
    3,000 lines, the whole chunk or section you edit. Before stating what any file says, read it to
-   the end; a search hit is a location, not evidence. `[hook: read-gate for edits; script: source_check for tagged claims; judgment for the rest]`
+   the end; a search hit is a location, not evidence. A sentence citing a work in the literature,
+   hypothesis or theory sections names the passage read (`.src` or `<!-- zp:… -->`).
+   `[hook: read-gate for edits; script: source_check for tagged claims, citation_source_check at post writer; judgment for the rest]`
 4. **Every number in prose is an inline `` `r ` `` expression** (INV-11).
    `[script: prose_number_check.py]`
 5. **Exhibits, numbers and cross-references come from the renderer:** `tbl-`/`fig-` labelled

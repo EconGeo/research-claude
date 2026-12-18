@@ -335,6 +335,9 @@ agents:
     produces:
       - type: render
       - type: prose-check
+      - type: citation-sources
+      - type: verify-claims
+        producer: /verify-claims
     critic: writer-critic
     escalation_target: user
     component: manuscript

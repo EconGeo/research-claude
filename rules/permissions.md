@@ -203,6 +203,8 @@ read; this file exists so the registry is readable in a linked project.
 - **PRODUCES:**
   - `quarto render` exit 0
   - `prose_number_check.py` exit 0
+  - every citing sentence in the literature, hypothesis and theory sections sits in a `.src` span or carries a `<!-- zp:<doc_id>:<chunk> -->` passage id (`citation_source_check.py`)
+  - `/verify-claims` passed on the manuscript as it stands, run by claim-verifier after the writer's last completion (`state record-verify-claims`) — produced by `/verify-claims`
   - paired critic completed after the creator, **and** the creator's component carries a score recorded after that completion (no component: log only) — *appended by `post`, not declared*
 - **CRITIC:** writer-critic
 - **ESCALATION_TARGET:** user

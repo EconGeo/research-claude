@@ -65,7 +65,7 @@ Based on `$ARGUMENTS`:
 #### 4. Dispatch writer
 **Before dispatching for `intro`, `abstract` or `full`,** run GATE 1's **Option gate** (read `.claude/rules/option-gates.md` first): 5–8 hooks / contribution statements (contribution statements only for `abstract`), columns *hook*, *contribution sentence*, *closest paper it answers*; `--yes` takes rank 1. The pick goes to the writer as the intro's first paragraph (or the abstract's contribution).
 
-Dispatch **writer** with the paper type, the section, and the argument-move templates. It writes the section into the declared manuscript under its `#` heading; every number is an inline expression (INV-11). Standalone: `python3 .claude/scripts/pipeline.py log writer`.
+Dispatch **writer** with the paper type, the section, and the argument-move templates. It writes the section into the declared manuscript under its `#` heading; every number is an inline expression (INV-11); cited-work paraphrases are sourced, `/verify-claims` before `post writer` (`.claude/skills/write/templates/source-paraphrases.md`). Standalone: `python3 .claude/scripts/pipeline.py log writer`.
 
 #### 4b. Cleanup pass
 

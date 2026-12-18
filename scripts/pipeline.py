@@ -766,6 +766,16 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
         return st in DESIGN_OK, f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
     if t == "model-sweep":
         return sweep_status(root)
+    if t == "citation-sources":
+        # plan 2026-12-18 A5: a paraphrase of a cited work names the passage the session read.
+        rc, out = run_script(root, "citation_source_check.py", str(ctx.ms.relative_to(root)))
+        if rc is None: return False, "citation-sources: " + out
+        bad = [l for l in out.splitlines() if l.startswith("UNSOURCED")]
+        return rc == 0, ("citation-sources: every citing sentence in the literature, hypothesis and theory sections is sourced"
+                         if rc == 0 else f"citation-sources: {len(bad)} unsourced citing sentence(s), first {bad[0][10:] if bad else out.strip()[:200]}"
+                         " — `python3 .claude/scripts/citation_source_check.py <manuscript>` lists them")
+    if t == "verify-claims":
+        return verify_claims_status(root, ctx)
     if t == "premises":
         # stage: strategy — before the design: block exists, /strategize's exit needs the premises
         # registered (none CONTRADICTED); once a block exists the full gate applies, as at sign.
@@ -956,6 +966,24 @@ def sweep_status(root: Path) -> Tuple[bool, str]:
         return False, ("model-sweep: open spec defect(s) " + ", ".join(r["id"] for r in spec[:8]) + (f" (+{len(spec) - 8} more)" if len(spec) > 8 else "")
                        + " — fix the model or the author keeps each (`Keep F-NNN` in a dialog, or `approve keep: F-NNN: <words>`, then `ledger keep`)")
     return True, f"model-sweep: swept {str(rec.get('at'))[:10]} ({rec.get('summary')}), no open spec defect"
+
+def verify_claims_status(root: Path, ctx: "Ctx") -> Tuple[bool, str]:
+    """plan 2026-12-18 A5: `/verify-claims` runs at `post writer`, not only at `/submit final`. Passes when
+    the recorded run passed, its report exists, it was recorded over the manuscript's current bytes, and
+    claim-verifier completed after the writer's last completion (the dispatch log) and before the record."""
+    fix = "run `/verify-claims` on the manuscript, save the report, then `state record-verify-claims --report P --result pass|fail`"
+    try: vc = load_state(root).get("verify_claims")
+    except SystemExit: vc = None
+    if not isinstance(vc, dict): return False, "verify-claims: never recorded — " + fix
+    if vc.get("result") != "pass": return False, f"verify-claims: last result {vc.get('result')!r} ({vc.get('report')}) — resolve each HIGH-WARN claim, then " + fix
+    if not (root / str(vc.get("report", ""))).is_file(): return False, f"verify-claims: report {vc.get('report')} no longer exists — " + fix
+    if vc.get("ms_sha256") != hashlib.sha256(ctx.ms.read_bytes()).hexdigest():
+        return False, f"verify-claims: the manuscript changed after the run recorded {str(vc.get('at'))[:16]} — " + fix
+    log = read_log(root); w, v = last_completion(log, "writer"), last_completion(log, "claim-verifier")
+    if v is None: return False, "verify-claims: no claim-verifier completion in the dispatch log — " + fix
+    if w is not None and v <= w: return False, f"verify-claims: claim-verifier last completed {v[:16]}, before the writer's {w[:16]} — " + fix
+    if str(vc.get("at", "")) <= v: return False, "verify-claims: the result was recorded before claim-verifier completed — " + fix
+    return True, f"verify-claims: passed on the current manuscript ({vc.get('report')})"
 
 def sweep_cmd(root: Path, a) -> int:
     if a.op == "status":
@@ -1668,7 +1696,10 @@ def main() -> int:
             if not (root / a.report).is_file():
                 print(f"record-verify-claims: --report {a.report} does not exist — save the "
                       f"/verify-claims report before recording its result, not after"); return 1
-            stt["verify_claims"] = {"result": a.result, "report": a.report, "at": now()}
+            # A5: bind the result to the manuscript bytes it checked, so `post writer` can tell a stale run.
+            try: ms_sha = hashlib.sha256(declared_manuscript(root).read_bytes()).hexdigest()
+            except SystemExit: ms_sha = None
+            stt["verify_claims"] = {"result": a.result, "report": a.report, "at": now(), **({"ms_sha256": ms_sha} if ms_sha else {})}
             save_state(root, stt); print(f"recorded verify_claims={a.result}"); return 0
         if a.op == "record-deposit":
             # Phase 3.5: `/submit` claimed to replace `data-deposit` with no step that actually

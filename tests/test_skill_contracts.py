@@ -101,7 +101,10 @@ BUDGET = {
     # 2026-10-18 (design lock, Task 13): write 9,100 -> 9,600. Step 0 runs `pre writer` as a
     # blocking step; Step 5 adds dispatch-ok / critic-context and a ledger row per finding;
     # measured 9,584.
-    "write": 9600,
+    # 2026-12-18 (plan A5, sourced paraphrases): write 9,600 -> 9,750. Step 4 points to
+    # templates/source-paraphrases.md (the `.src` / ZotPilot passage-id rule and the /verify-claims run
+    # `post writer` now needs); measured 9,730.
+    "write": 9750,
     # 2026-09-24 (option gates, Task A3): discover 6,200 -> 7,300. Four gates (question
     # framings, journal tiers, data shortlist, ideas), each a wait instruction; measured 7,195.
     # 2026-09-24 (routing, Task B5): discover 7,300 -> 7,500. Ideate's novelty check now
