@@ -198,6 +198,22 @@ with no timeout (repo rule).
 - **D5.** Order. Premise gate first (largest recorded cost), or journal form first (POGM4's rewrite is under
   way now and could use B2/B4 immediately)?
 
+## 5a. Author decisions (2026-12-18, answered in dialogs)
+
+- **D1:** a new `premise-critic` agent with web and ZotPilot tools, run before `design sign`; strategist-critic
+  keeps scoring the memo.
+- **D2:** the gates apply to all six papers — NAR_settlement and POGM4 now, the other four at their next
+  design sign or writer stage. No exemptions.
+- **D3:** 8 exemplar papers. Chosen same journal, topic first: same-topic papers from the paper's citation list
+  and the Zotero library, then recent papers from the journal; the author approves the list.
+- **D3b:** a model paper is required — same topic, same journal, likely from the paper's own citation list.
+  Claude proposes 1–3 with reasons, the author picks one in a dialog; `pre writer` refuses until one is
+  approved. (Author's words: "a paper that deals with the same topic and is in the same journal, likely coming
+  from the paper's own citation list".)
+- **D4:** outside the exemplars' range is a critic deduction; beyond 1.5× the exemplars' maximum (or below
+  their minimum ÷ 1.5) fails the writer stage.
+- **D5:** build A (premise registry, challenge, gate) first.
+
 ## 6. What this plan does not claim
 
 - The NAR count of "seven structures" and the POGM4 cost estimates are subagent inference from the records,
