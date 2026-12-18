@@ -67,7 +67,7 @@ def writes_approvals(cmd: str) -> bool:
             return True
     return False
 
-PIPELINE_ONLY = {"design_lock.json", "design_token.json", "design_amendments.csv", "design_amendments.md",
+PIPELINE_ONLY = {"design_lock.json", "design_token.json", "dialog_pending.json", "design_amendments.csv", "design_amendments.md",
                  "source_approvals.csv",
                  "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md"}
 
@@ -77,7 +77,7 @@ def deny(msg):
 
 # A Bash command that names none of these can trip no check below, so it returns before any
 # file is read (this hook runs on every Bash call; keep the common case to a regex).
-BASH_TRIGGER_RE = re.compile(r"design|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
+BASH_TRIGGER_RE = re.compile(r"design|dialog_pending|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
 
 def main() -> int:
     payload = json.load(sys.stdin); root = Path(os.environ.get("CLAUDE_PROJECT_DIR", "")).resolve()
@@ -87,8 +87,8 @@ def main() -> int:
     if tool not in ("Bash", "Edit", "Write"): return 0
     if tool in ("Edit", "Write") and Path(ti.get("file_path", "")).name in PIPELINE_ONLY:
         deny(f"{Path(ti['file_path']).name} is written only by pipeline.py or the render."); return 0
-    if re.search(r"design_token\.json", cmd):
-        deny("the author token is written only by the design-token hook."); return 0
+    if re.search(r"design_token\.json|dialog_pending\.json", cmd):
+        deny("the author token and the dialog record are written only by the design-token hook."); return 0
     if re.search(r"\bauthor_token\b", cmd):
         deny("the author token module is run only by the design-token hook and pipeline.py."); return 0
     if writes_approvals(cmd):

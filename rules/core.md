@@ -58,8 +58,9 @@ enforces; `[judgment]` marks one nothing checks.
     comparison, baseline and post windows, seasonality method and chunk labels (rule 17), and
     the results of the power and size checks, which run in `explorations/` and are printed as
     information only — they never block `design sign`.
-    The author approves with one line of their own message — `approve design sign`, or
-    `approve design unlock: <reason>` — which issues a one-time token; only then does the
+    The author approves by choosing `Sign design` or `Unlock design: <their reason>` in a
+    question dialog the session asks, or with one line of their own message (`approve design sign`,
+    `approve design unlock: <reason>`); either issues a one-time token, and only then does the
     session run `pipeline.py design sign|unlock`. Every amendment is recorded in
     `quality_reports/design_amendments.csv`, an internal working record: it is never printed or
     described in the paper, the response letter or any other submitted document.
@@ -69,7 +70,14 @@ enforces; `[judgment]` marks one nothing checks.
     `CLAUDE.md` carries `design-exempt: <the author's reason>` (a paper begun before the pipeline;
     state EXEMPT). Every other gate still applies to an exempt paper.
     `[hook: design-token, design-guard; script: design-lock predicate, commit-check]`
-    - **The approval line** is a whole line of the author's own message, trimmed and
+    - **The approval dialog** (preferred): the session asks with AskUserQuestion, one
+      single-select question per approval, the options carrying the fixed labels `Sign design`,
+      `Unlock design`, `Keep F-NNN` or `Approve sources: <id>[, <id>…]`, and never fills in the
+      answer itself (design-token refuses a call that arrives answered). The author's chosen label
+      issues the token; an unlock needs the author's reason, typed as `Unlock design: <reason>`
+      under Other or in the notes. A keep records the question, the chosen label and any notes
+      verbatim. A dialog approves one thing; two approval answers in one dialog issue nothing.
+    - **The approval line** (fallback) is a whole line of the author's own message, trimmed and
       case-insensitive, optionally ending in one `.`: exactly `approve design sign` (nothing
       after it — `approve design sign: …` does not count), or `approve design unlock: <reason>`
       (the reason is required and recorded verbatim), or `approve sources: <id>[, <id>…]` (one-word
@@ -77,13 +85,15 @@ enforces; `[judgment]` marks one nothing checks.
       `approve keep: F-NNN: <the author's own words>` (rule 17; it issues the token for `pipeline.py
       ledger keep F-NNN`, which records those words verbatim). A line inside a fenced code block or
       starting with `>` does not count; a message must carry exactly one approval line.
-    - **The token is fresh** only if the author's most recent message issued it, it is at most
+    - **The token is fresh** only if the author's most recent message or dialog answer issued it,
+      no later message of theirs revoked it, it is at most
       30 minutes old and unused, and it is for that operation and for the `design:` block as it
       stood at approval (a sources token: for exactly its ids, and for those claims, registry entries
       and source files as they stood). One successful `sign`, `unlock` or
       `sources approve` spends it.
-    - **A session never submits an approval line itself** — design-guard refuses a nested
-      `claude` command carrying one.
+    - **A session never submits an approval itself** — design-guard refuses a nested `claude`
+      command carrying an approval line, and design-token refuses a dialog with pre-filled answers.
+      Headless `claude -p` has no dialog, so an unattended run cannot approve.
 14. **Every result word is bound to the model:** helper output (`rc_sig`, `rc_stars`, `rc_dir`,
     `rc_cmp`, `rc_num`, `rc_pct`, pasted into the setup chunk from
     `.claude/templates/claims-helpers.R.txt`), a raw inline `if`, or a typed word in a sentence
@@ -108,10 +118,12 @@ enforces; `[judgment]` marks one nothing checks.
     comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or
     dates) or `text` (everything else); critics label each finding SPEC or TEXT. A spec row closes
     only as fixed (`ledger close ID --sha` of a commit that changed model chunks, or `--chunk`)
-    or kept (`ledger keep ID` after the author's `approve keep: F-NNN: <words>`); a wording
+    or kept (`ledger keep ID` after the author chooses `Keep F-NNN` in the dialog, or types
+    `approve keep: F-NNN: <words>`); a wording
     change, `--pending` and `decline` are refused. The session puts each open spec finding to the
-    author as one standalone question — "Model X does Y; the main model does Z; consequence: …;
-    fix or keep?" — never bundled with other items, never phrased as a wording choice. A spec
+    author as one standalone dialog question — "Model X does Y; the main model does Z;
+    consequence: …; fix or keep?", options `Fix F-NNN` and `Keep F-NNN` — never bundled with
+    other items, never phrased as a wording choice. A spec
     finding open over 7 days blocks commits; the SessionStart hook lists them.
     `[script: pipeline.py ledger, commit-check; hook: design-token, open-spec-findings; judgment: the question]`
 18. **A decision that changes a model updates the strategy memo in the same commit.** A commit

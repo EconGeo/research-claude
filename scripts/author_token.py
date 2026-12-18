@@ -4,7 +4,8 @@ and for `pipeline.py sources approve <id>…` (the line `approve sources: <id>[,
 `pipeline.py ledger keep F-NNN` (the line `approve keep: F-NNN: <the author's words>`).
 
 The author approves in chat; .claude/hooks/design-token.py (UserPromptSubmit) turns the approval line
-into this token, and `design sign|unlock` refuses without a fresh one. An unattended run has no
+into this token, and `design sign|unlock` refuses without a fresh one. The author's answer in a
+question dialog approves the same way (`dialog_approval`; design-token.py's PostToolUse branch). An unattended run has no
 author message, so it cannot sign or unlock. The approval grammar and the freshness rules are
 stated in .claude/rules/core.md rule 13; keep the two in step.
 
@@ -71,6 +72,37 @@ def approval(prompt: str) -> Optional[Tuple[str, Optional[str]]]:
         return None
     return op, (reason if op == "unlock" else None)
 
+# The author's answer in a question dialog (AskUserQuestion) approves too: design-token.py's PostToolUse
+# branch reads it. The answer is the option label the author chose, or the text they typed under
+# "Other"; either counts when it has one of these fixed forms (trimmed, case-insensitive, one optional
+# trailing `.`). An unlock needs the author's reason: typed after the colon, or in the dialog's notes.
+DIALOG_KEEP_RE = re.compile(r"^keep\s+(F-\d+)\.?$", re.I)
+DIALOG_SIGN_RE = re.compile(r"^sign design\.?$", re.I)
+DIALOG_UNLOCK_RE = re.compile(r"^unlock design(?:\s*:\s*(\S.*?))?\.?$", re.I)
+DIALOG_SOURCES_RE = re.compile(r"^approve sources\s*:\s*(\S.*?)\.?$", re.I)
+
+def dialog_approval(answer: str, question: str = "", notes: Optional[str] = None
+                    ) -> Optional[Tuple[str, Optional[str]]]:
+    """(op, reason) for an approval answer in a question dialog, else None. A keep's recorded words
+    are the question, the chosen answer and any notes, verbatim; an unlock's reason is the author's
+    typed text (after `Unlock design:`, else the notes) and there is no unlock without one."""
+    a = " ".join((answer or "").split()); notes = " ".join((notes or "").split()) or None
+    m = DIALOG_KEEP_RE.match(a)
+    if m:
+        words = f'dialog: "{" ".join((question or "").split())}" → "{a}"' + (f"; notes: {notes}" if notes else "")
+        return ("keep", f"{m.group(1).upper()}: {words}")
+    if DIALOG_SIGN_RE.match(a):
+        return ("sign", None)
+    m = DIALOG_UNLOCK_RE.match(a)
+    if m:
+        reason = (m.group(1) or "").strip() or notes
+        return ("unlock", reason) if reason else None
+    m = DIALOG_SOURCES_RE.match(a)
+    if m:
+        ids = source_ids(m.group(1))
+        return ("sources", ",".join(ids)) if ids else None
+    return None
+
 def _name(op: Optional[str]) -> str:
     return op if op in ("sources", "keep") else f"design {op}"
 
@@ -108,10 +140,11 @@ def check(root: Path, op: str, design_hash: Optional[str], reason: Optional[str]
     t = _read(root)
     if t is None:
         if op == "keep":
-            return False, "no author token — the author keeps a finding in chat with the line `approve keep: F-NNN: <their own words>`"
+            return False, "no author token — the author keeps a finding by choosing `Keep F-NNN` in a question dialog, or in chat with the line `approve keep: F-NNN: <their own words>`"
         if op == "sources":
-            return False, "no author token — the author approves in chat with the line `approve sources: <id>[, <id>…]`"
-        return False, f"no author token — the author approves in chat with the line `approve design {op}`" + (": <reason>`" if op == "unlock" else "`")
+            return False, "no author token — the author approves by choosing `Approve sources: <id>[, <id>…]` in a question dialog, or in chat with the line `approve sources: <id>[, <id>…]`"
+        return False, (f"no author token — the author approves by choosing `{op.capitalize()} design" + (": <their reason>`" if op == "unlock" else "`")
+                       + f" in a question dialog, or in chat with the line `approve design {op}" + (": <reason>`" if op == "unlock" else "`"))
     if t.get("used_at"):
         return False, f"the author token was already used at {t['used_at']} — the author approves again in chat"
     if t.get("op") != op:

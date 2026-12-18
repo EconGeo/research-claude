@@ -188,6 +188,8 @@ ruling and is logged (core rule 16).
 session passes it to `ledger add --kind spec|text`. strategist-critic, coder-critic, writer-critic
 and the referees label each finding; when unsure it is SPEC. For each open spec finding the
 session asks the author one standalone question in this form, and only this form: "Model X does Y;
-the main model does Z; consequence: …; fix or keep?" Bundling it with other items, or asking
-whether the text may say something, is the failure this rule exists for. A spec finding is closed
-by a fix or by the author's own words (`approve keep: F-NNN: <words>`), never by a disclosure.
+the main model does Z; consequence: …; fix or keep?" Ask it as a question dialog (AskUserQuestion),
+one single-select question per finding, options `Fix F-NNN` and `Keep F-NNN`, answers never filled
+in by the session. Bundling it with other items, or asking whether the text may say something, is
+the failure this rule exists for. A spec finding is closed by a fix or by the author's keep — the
+dialog's `Keep F-NNN`, or the typed line `approve keep: F-NNN: <words>` — never by a disclosure.

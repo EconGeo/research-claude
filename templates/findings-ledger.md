@@ -9,7 +9,7 @@ A finding labelled `[missed-earlier]` was raised in a later round on text an ear
 outcome, estimator, inference, seasonality treatment, windows or dates) or `text` (everything
 else); a row with no kind is legacy and shown as unclassified (`ledger classify ID spec|text`).
 A `spec` row closes only as `closed <sha>` or `fixed chunk <label>` (the model was changed) or
-`kept: <the author's own words>` (`approve keep: F-NNN <words>` in chat); never by a wording
+`kept: <the author's own words>` (`Keep F-NNN` in a question dialog, or `approve keep: F-NNN: <words>` in chat); never by a wording
 change or `declined`. `model` names the model id the finding is about, when it has one; `base` is
 the commit the finding was raised against (a spec row closed by `--chunk` must change that chunk since).
 

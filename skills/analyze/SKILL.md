@@ -25,8 +25,8 @@ python3 .claude/scripts/pipeline.py pre coder
 **Design sign-off before the first chunk.** If the manuscript has a `design:` block that is not
 signed (`design status` prints UNSIGNED), run the power and size explorations
 (`explorations/power.qmd`, `explorations/size.qmd`), copy their results into `design.checks`, show
-the author the block, and ask them to approve with the line `approve design sign` in their own
-message (core rule 13). Only after that message run `pipeline.py design sign --signer <author>`,
+the author the block, and ask them to approve in a question dialog with the option `Sign design`
+(or the line `approve design sign` in their own message; core rule 13). Only after that answer run `pipeline.py design sign --signer <author>`,
 then `pre coder`. Wrangling (Step 2) waits for signing too — `pre coder` fails on UNSIGNED — and
 no chunk is dispatched before the block is signed; the power and size explorations read the raw
 data directly. An unattended run

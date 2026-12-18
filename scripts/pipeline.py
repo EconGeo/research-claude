@@ -475,7 +475,7 @@ def critic_context(root: Path, reg, critic: str) -> int:
 
 
 NOT_RETRO_FIX = ("add a design: block to the manuscript front matter and have the author sign it in chat "
-                 "(`approve design sign`, core rule 13)")
+                 "(`Sign design` in a dialog or `approve design sign`, core rule 13)")
 
 # Author ruling 2026-12-11 (amends the same day's NOT-RETROFITTED ruling): a paper begun before the
 # pipeline may carry a project CLAUDE.md line `design-exempt: <the author's reason>`. With no design:
@@ -503,7 +503,7 @@ def design_state(root: Path, ms: Path, text: Optional[str] = None) -> Tuple[str,
         return "EXEMPT", f"no design: block; author exemption in CLAUDE.md: {design_exempt(root)}"
     if lock is None:
         return ("NOT-RETROFITTED", "no design: block and no lock") if h is None else \
-               ("UNSIGNED", "design: block present, never signed — the author approves in chat (`approve design sign`)")
+               ("UNSIGNED", "design: block present, never signed — the author approves (`Sign design` in a dialog, or `approve design sign`)")
     if h is None:
         return "CHANGED", "design_lock.json exists but the manuscript has no design: block"
     if lock.get("status") == "unlocked":
@@ -877,7 +877,7 @@ def sweep_status(root: Path) -> Tuple[bool, str]:
     spec = fl.open_spec(root / fl.LEDGER_REL)
     if spec:
         return False, ("model-sweep: open spec defect(s) " + ", ".join(r["id"] for r in spec[:8]) + (f" (+{len(spec) - 8} more)" if len(spec) > 8 else "")
-                       + " — fix the model or the author keeps each (`approve keep: F-NNN: <words>`, then `ledger keep`)")
+                       + " — fix the model or the author keeps each (`Keep F-NNN` in a dialog, or `approve keep: F-NNN: <words>`, then `ledger keep`)")
     return True, f"model-sweep: swept {str(rec.get('at'))[:10]} ({rec.get('summary')}), no open spec defect"
 
 def sweep_cmd(root: Path, a) -> int:
@@ -992,7 +992,7 @@ def ledger_cmd(root: Path, a) -> int:
         if row is None: return 1
         if op == "decline" and row.get("kind") != "text":
             print(f"ledger decline: {a.id} is {row.get('kind') or 'unclassified'} — a model-specification finding is never declined: fix the model, "
-                  "or the author keeps it in their own words (`approve keep: F-NNN: <words>`, then `ledger keep`)"); return 1
+                  "or the author keeps it in their own words (`Keep F-NNN` in a dialog, or `approve keep: F-NNN: <words>`, then `ledger keep`)"); return 1
         if op == "decline" and row["status"] not in ("open", "proposal: accepted"):
             print(f"ledger decline: {a.id} has status {row['status']!r} — only open or accepted rows can be declined"); return 1
         if op != "decline" and row["status"] != "proposal: pending":
@@ -1016,7 +1016,7 @@ def close_spec(root: Path, path: Path, a, row: Dict[str, str]) -> int:
         print(f"ledger close: {a.id} has status {row['status']!r} — nothing to close"); return 1
     if a.pending or bool(a.sha) == bool(a.chunk):
         print(f"ledger close: {a.id} is a spec finding — give exactly one of --sha SHA (the commit that changed the model) or --chunk LABEL "
-              "(--pending and a disclosure do not close it); or the author keeps it with `approve keep: F-NNN: <words>` then `ledger keep`"); return 2
+              "(--pending and a disclosure do not close it); or the author keeps it with `Keep F-NNN` in a dialog, or `approve keep: F-NNN: <words>` then `ledger keep`"); return 2
     ms = declared_manuscript(root); ms_rel = ms.relative_to(root).as_posix()
     if a.sha:
         if not re.match(r"^[0-9a-fA-F]{7,40}$", a.sha) or _git(root, "cat-file", "-e", a.sha + "^{commit}")[0] != 0:
@@ -1034,7 +1034,7 @@ def close_spec(root: Path, path: Path, a, row: Dict[str, str]) -> int:
             print(f"ledger close: {full[:7]} changes no code under {top} — the finding is located in that exploration"); return 1
         if rc_new != 0 or (rc_old == 0 and _r_chunk_bodies(old) == _r_chunk_bodies(new)):
             print(f"ledger close: {full[:7]} changes no R-chunk code in {ms_rel} — a wording or disclosure change does not close a spec finding; "
-                  "change the model, or the author keeps it (`approve keep: F-NNN: <words>`)"); return 1
+                  "change the model, or the author keeps it (`Keep F-NNN` in a dialog, or `approve keep: F-NNN: <words>`)"); return 1
         fl.set_status(path, a.id, "closed " + full[:7], a.guard); print(f"ledger: {a.id} -> closed {full[:7]}"); return 0
     if not re.match(r"^[A-Za-z0-9_-]+$", a.chunk): print("ledger close: --chunk takes one chunk label"); return 2
     now_chunks = _r_chunk_bodies(ms.read_text())
@@ -1209,7 +1209,7 @@ def spec_findings_gate(root: Path, ms: Path, ms_rel: str, staged: Any) -> Tuple[
                          f"close each with `ledger close ID --sha <this commit>` or the author's `approve keep`: {names}")
         else:
             probs.append(f"open model-specification finding(s) older than {SPEC_MAX_DAYS} days block commits: {names}. "
-                         "Fix the model (a commit that changes the model chunks), or the author keeps it with `approve keep: F-NNN: <their words>` "
+                         "Fix the model (a commit that changes the model chunks), or the author keeps it with `Keep F-NNN` in a dialog, or `approve keep: F-NNN: <their words>` "
                          "then `pipeline.py ledger keep F-NNN` (core rule 17)")
     unc = fl.unclassified(path)
     if unc:
