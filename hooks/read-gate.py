@@ -246,6 +246,14 @@ def main() -> int:
         return 0
     if not isinstance(payload, dict):
         return 0
+    # Read receipts for critics and referees (plan 2026-12-18, item E): every file, not only the
+    # manuscript. Recording never blocks a Read; any failure is swallowed (fail open).
+    try:
+        sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "scripts"))
+        import read_receipts
+        read_receipts.record(payload)
+    except Exception:
+        pass
     ms = manuscript_path()
     if ms is None:
         return 0

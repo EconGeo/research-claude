@@ -1,6 +1,6 @@
 # Plan: premise and journal-form gates (2026-12-18)
 
-**Status:** Decisions approved (author, 2026-12-18, §5a). Build order: A (premise gate) first. Nothing is built yet.
+**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). Open: A4, A5, B, C.
 **Evidence:** `docs/audits/2026-12-18_nar-pogm4-forensics.md` (incidents with file:line; ✓ = spot-checked).
 **Governing instruction (author):** "structured, precise, and rigorous — even if it takes more time." When
 accuracy and speed conflict, the gate wins and the work waits.
@@ -173,8 +173,12 @@ rendered PDF which pages were read, in what order. Critics read the rendered PDF
 see: tables, figures, page flow) page by page from page 1 to the last, and the `.qmd` source only where they
 check a chunk or a number.
 - per docs (Read tool): a PDF is read at most 20 pages per call, so a 91-page paper is five sequential reads.
-- unverified: that the hook payload names the subagent type, so the receipt can say which critic it belongs
-  to. Test this first; if it does not, the dispatching skill passes a run id the critic echoes in its report.
+- tested 2026-12-18 (headless run, subagent reading a PDF): the PostToolUse payload carries `agent_id` and
+  `agent_type`; a PDF read carries `tool_input.pages` and `tool_response.file.count`.
+- Built as: `scripts/read_receipts.py`, called from `hooks/read-gate.py` (already wired on Read in every
+  paper); receipts in `quality_reports/reads/` (gitignored); checked in `record-score`. Reads since the
+  component's previous score count, so every round is a fresh read; continuation runs of the same critic
+  add up. A section-scoped score is gated only when its scope names a manuscript section.
 
 **E2. `record-score` refuses without a complete receipt.** For a whole-manuscript score: every page of the
 rendered output as it stood when scored (its hash matches), read by that critic run, after the creator's last

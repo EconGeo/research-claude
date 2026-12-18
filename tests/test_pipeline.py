@@ -2,9 +2,53 @@ import json, os, shutil, subprocess, sys, tempfile, time, unittest, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIPE = ROOT / "scripts" / "pipeline.py"
 
-def run(*args, root):
+def run(*args, root, seed_read=True):
+    if seed_read and len(args) >= 4 and args[:2] == ("state", "record-score"):
+        simulate_full_read(pathlib.Path(root), args)
     p = subprocess.run([sys.executable, str(PIPE), "--root", str(root), *args], capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
+
+def simulate_full_read(root, args):
+    """Stand in for the critic's own reading (plan 2026-12-18, item E), so tests about other parts of
+    record-score are not refused for want of a read: a receipt covering every page/line the gate asks
+    for, in order, now; and a reading record with one entry per expected section in the report. The
+    read gate's own refusals are tested in test_read_receipts.py with seed_read=False."""
+    if str(ROOT / "scripts") not in sys.path: sys.path.insert(0, str(ROOT / "scripts"))
+    import read_receipts as rr, pipeline as pl
+    comp = args[2]; opts = dict(zip(args[4::2], args[5::2]))
+    if comp not in rr.READERS: return
+    try: ms = pl.declared_manuscript(root)
+    except SystemExit: return
+    scope = opts.get("--scope"); section = scope.split(":", 1)[1] if scope and scope.startswith("section:") else None
+    rendered = pl.rendered_output(ms)
+    if rendered is not None and rendered.suffix == ".pdf" and not pl.is_fresh(root, ms)[0]:
+        os.utime(rendered)          # the dispatching skill renders before the critic reads (critic-inputs)
+    if section and rr.section_span(ms, section, pl.section_key) is None: return   # not a manuscript section: not gated
+    for reader, what in rr.READERS[comp]:
+        if what == "memo":
+            target = rr.newest(root, rr.MEMO_GLOB)
+            if target is None:   # a strategy score needs a memo the critic read; the stub stands in for one
+                target = root / "quality_reports/strategy/simulated/strategy_memo_2000-01-01_0000.md"
+                target.parent.mkdir(parents=True, exist_ok=True); target.write_text("# Memo\n\n## Estimand\n\ntext\n")
+            expected = [h for h, _ in rr.section_headings(target, 2) if h not in {x for x, _ in rr.section_headings(target, 1)}]
+        else:
+            target = rendered if (what == "paper" and rendered is not None and rendered.suffix == ".pdf" and section is None) else ms
+            expected = [section] if section else [h for h, _ in rr.section_headings(ms, 2)]
+        rel = target.relative_to(root).as_posix()
+        ev = ({"at": rr.now(), "pages": list(range(1, (rr.pdf_page_count(target) or 0) + 1))} if target.suffix == ".pdf"
+              else {"at": rr.now(), "lines": [1, rr.text_line_count(target)]})
+        rec = {"agent_type": reader, "agent_id": "simulated", "files": {rel: {rr.sha256(target): {"events": [ev]}}}}
+        d = root / rr.READS_REL / reader; d.mkdir(parents=True, exist_ok=True)
+        (d / f"simulated_{len(list(d.iterdir()))}.json").write_text(json.dumps(rec))
+        body = "\n<!-- simulated read -->\n## Reading record\n\n" + "".join(f"### {h}\n\n" + "word " * 30 + "\n\n" for h in (expected or ["Whole"])) + "\n## Findings\n"
+        if comp == "referees":
+            rep = rr.newest(root, rr.REFEREE_REPORTS[reader])
+            if rep is None:
+                rep = root / rr.REFEREE_REPORTS[reader].replace("*", "simulated"); rep.parent.mkdir(parents=True, exist_ok=True); rep.write_text("# referee\n")
+        else:
+            rep = root / opts.get("--report", "")
+            if not opts.get("--report") or not rep.is_file(): continue
+        rep.write_text(rep.read_text().split("\n<!-- simulated read -->")[0] + body)
 
 def sign_fixture_design(case, root):
     """Sign the fixture's `design:` block the way the author would: a test token stands in for the

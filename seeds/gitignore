@@ -68,6 +68,7 @@ __pycache__/
 .claude/references/*
 # Session mechanics, never provenance
 quality_reports/agent_dispatch.jsonl
+quality_reports/reads/
 /.pipeline/
 
 # Project overrides — real files, not links. These ARE project content, so

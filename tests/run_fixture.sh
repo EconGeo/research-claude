@@ -68,6 +68,11 @@ expect_fail post-coder-unscored-red python3 "$RC/scripts/pipeline.py" --root "$T
 # record-score refuses a --report path that does not exist (Phase 2.3) — the stub stands in
 # for the report coder-critic would have returned as text for this session to save.
 mkdir -p "$T/quality_reports/reviews" && echo "stub report" > "$T/quality_reports/reviews/coder-critic_fixture.md"
+# item E (plan 2026-12-18): a score is refused until the critic has read the whole source, in order,
+# and its report opens with a reading record. The red step proves it; tests/fixture_read.py then
+# stands in for the read the hook would record (one 2,000-line Read after another) and the record.
+expect_fail record-code-unread python3 "$RC/scripts/pipeline.py" --root "$T" state record-score code 85 --critic coder-critic --report quality_reports/reviews/coder-critic_fixture.md
+run         simulate-read    python3 "$RC/tests/fixture_read.py" "$T" code quality_reports/reviews/coder-critic_fixture.md
 run         record-code      python3 "$RC/scripts/pipeline.py" --root "$T" state record-score code 85 --critic coder-critic --report quality_reports/reviews/coder-critic_fixture.md
 run         post-coder-green python3 "$RC/scripts/pipeline.py" --root "$T" post coder
 expect_fail pre-writer-no-sweep python3 "$RC/scripts/pipeline.py" --root "$T" pre writer

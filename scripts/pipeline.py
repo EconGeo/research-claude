@@ -21,6 +21,7 @@ import author_token as tok
 import qmd_chunks
 import source_check
 import premise_registry as prem
+import read_receipts as rr
 
 STATE_REL = Path("quality_reports") / "pipeline_state.json"
 LOG_REL = Path("quality_reports") / "agent_dispatch.jsonl"
@@ -1619,6 +1620,14 @@ def main() -> int:
                     print(f"record-score: score {score:g} does not match --deductions {a.deductions:g} "
                           f"(expected {max(0.0, 100.0 - a.deductions):g} = max(0, 100 − deductions))"); return 1
             ms = declared_manuscript(root)
+            # Plan 2026-12-18 item E: the critic read the whole paper, in order, of these exact bytes,
+            # since this component's previous score, and its report opens with a reading record.
+            prev = (stt["sections"].get(a.scope.split(":", 1)[1]) if a.scope and a.scope.startswith("section:")
+                    else stt["components"].get(comp)) or {}
+            read_probs, read_summary = rr.score_problems(root, comp, a.scope, root / a.report, ms, rendered_output(ms),
+                                                         is_fresh(root, ms)[0], prev.get("at", ""), section_key)
+            if read_probs:
+                print("record-score: refused — the critic has not read the paper\n" + "\n".join("  " + p for p in read_probs)); return 1
             entry = {"score": score, "critic": a.critic, "report": a.report, "at": now(),
                      "fingerprint": current_fingerprint(root, ms), "head": git_head(root)}
             if a.deductions is not None: entry["deductions"] = a.deductions
@@ -1634,6 +1643,7 @@ def main() -> int:
                        "manuscript_sha256": sha256_file(ms), "report_sha256": sha256_file(root / a.report),
                        "fingerprint": entry["fingerprint"], "head": entry["head"]}
             if a.scope: receipt["scope"] = a.scope
+            if read_summary: receipt["read"] = read_summary
             # save_state first, append_receipt second: a receipt should never exist for a
             # score that was never actually recorded, e.g. if save_state were to fail.
             stt["overall"], _ = compute_overall(stt, reg); save_state(root, stt)

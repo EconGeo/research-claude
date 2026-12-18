@@ -193,3 +193,23 @@ one single-select question per finding, options `Fix F-NNN` and `Keep F-NNN`, an
 in by the session. Bundling it with other items, or asking whether the text may say something, is
 the failure this rule exists for. A spec finding is closed by a fix or by the author's keep — the
 dialog's `Keep F-NNN`, or the typed line `approve keep: F-NNN: <words>` — never by a disclosure.
+
+## 7. Critics read the whole paper (plan 2026-12-18, item E)
+
+A critic or referee scores only what it read, start to finish, in order — not what it searched.
+`record-score` enforces it for manuscript (writer-critic), code (coder-critic), strategy
+(strategist-critic, the newest memo) and referees (domain- and methods-referee): read-gate records
+every page or line a reader reads, and the score is refused unless the reader read every page of
+the rendered PDF (the manuscript source when the paper is not rendered to PDF; the source for
+coder-critic) **of the current bytes, since that component's previous score, in order**, and its
+report opens with a `## Reading record` — one entry per section, in order, saying what it argues.
+A report that marks a category NOT SCORED or says it searched instead of reading is refused too.
+
+The dispatching session:
+- renders first (`pipeline.py critic-inputs`) and names the PDF in the dispatch;
+- dispatches the reader in the foreground and gives it nothing that replaces reading (no summary
+  of the paper, no list of places to look);
+- when `record-score` refuses for unread pages, re-dispatches the same critic on the unread pages
+  with its reading record so far, then records the score once the read is complete — never a
+  partial read, never a score typed in without one;
+- reports the cost: a full read of a long paper per critic per round is large, and accuracy wins.
