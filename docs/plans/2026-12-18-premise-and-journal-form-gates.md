@@ -1,6 +1,6 @@
 # Plan: premise and journal-form gates (2026-12-18)
 
-**Status:** DRAFT. Awaits the author's decisions in §5. Nothing is built yet.
+**Status:** Decisions approved (author, 2026-12-18, §5a). Build order: A (premise gate) first. Nothing is built yet.
 **Evidence:** `docs/audits/2026-12-18_nar-pogm4-forensics.md` (incidents with file:line; ✓ = spot-checked).
 **Governing instruction (author):** "structured, precise, and rigorous — even if it takes more time." When
 accuracy and speed conflict, the gate wins and the work waits.
