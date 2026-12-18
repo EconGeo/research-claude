@@ -69,7 +69,7 @@ def writes_approvals(cmd: str) -> bool:
 
 PIPELINE_ONLY = {"design_lock.json", "design_token.json", "dialog_pending.json", "design_amendments.csv", "design_amendments.md",
                  "source_approvals.csv",
-                 "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md"}
+                 "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md", "premises.md"}
 
 def deny(msg):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",

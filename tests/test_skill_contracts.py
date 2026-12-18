@@ -82,7 +82,10 @@ BUDGET = {
     # 2026-10-17 (rule diet tier 2): strategize 8,850 -> 8,900, write 9,050 -> 9,100, discover
     # 7,500 -> 7,550. agents.md left startup loading, so each dispatching skill reads it before its
     # first dispatch (one line); measured 8,860 / 9,073 / 7,532.
-    "strategize": 8900,
+    # 2026-12-18 (premise gate, plan A1-A3): strategize 8,900 -> 8,950. Step 3b points to
+    # templates/premise-registry.md, where the premise add/challenge/verify procedure lives;
+    # measured 8,942.
+    "strategize": 8950,
     # 2026-09-24 (option gates, Task A9): write 7,600 -> 8,100. The GATE 1 / abstract hook
     # gate and the ambiguous-paper-type confirmation; measured 8,033.
     # 2026-09-24 (routing, Task B6): write 8,100 -> 8,200. Step 1 lists the manuscript

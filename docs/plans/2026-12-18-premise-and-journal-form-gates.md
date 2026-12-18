@@ -157,6 +157,48 @@ before a defining sentence. NAR had 38 such uses; POGM4 had eight terms the auth
   new check.
 - Rulings that send qualifiers to the appendix (POGM4 R9) count against the appendix budget.
 
+### E. Critics read the whole paper, in order, like a human reader (author, 2026-12-18)
+
+**The problem (author's words, 2026-12-18):** "the critics don't read the paper … what i expect to happen is that
+the reader actually reads the paper, not just grep words and spot check things."
+- Today every critic has `Read, Grep, Glob` and no rule or check that it read anything end to end. A critic
+  can score a 91-page paper from grep hits and a few sampled passages, and nothing records that it did.
+- `read-gate.py` already records, per agent (session + agent id), which manuscript lines each agent has read
+  — but only to gate *edits*. Nothing reads that record when a critic's *score* is recorded.
+- A6 above only catches a critic that admits it "searched, not read". E makes the read itself checkable.
+
+**E1. A read receipt per critic run.** A PostToolUse hook (read-gate's record, extended) writes
+`quality_reports/reads/<critic>_<agent-id>.json`: the manuscript hash and which lines were read, and for the
+rendered PDF which pages were read, in what order. Critics read the rendered PDF (what a reader and a referee
+see: tables, figures, page flow) page by page from page 1 to the last, and the `.qmd` source only where they
+check a chunk or a number.
+- per docs (Read tool): a PDF is read at most 20 pages per call, so a 91-page paper is five sequential reads.
+- unverified: that the hook payload names the subagent type, so the receipt can say which critic it belongs
+  to. Test this first; if it does not, the dispatching skill passes a run id the critic echoes in its report.
+
+**E2. `record-score` refuses without a complete receipt.** For a whole-manuscript score: every page of the
+rendered output as it stood when scored (its hash matches), read by that critic run, after the creator's last
+completion. Section-scoped scores need every page of that section. Missing pages → the score is refused, the
+same way a missing report path is refused today. This is the mechanical backstop to A6.
+
+**E3. Reading notes before scoring.** The critic writes a per-section reading record first — for each section,
+in order: what it argues, the numbers it rests on, where it lost the thread or had to re-read — and only then
+the findings and score. Findings cite page and paragraph. A report with no reading record, or one that skips a
+section, scores NOT SCORED (A6). This is what makes the read a human-style read: it forces the critic to follow
+the argument, not search for rule violations.
+
+**E4. Grep is for checking, not reading.** Critic agent files say so: Grep/Glob locate a passage the critic has
+already read to cross-check it (a number, a repeated term); they never replace the read. A critic that runs out
+of context mid-read reports the page it stopped at and the score is NOT SCORED — the session re-dispatches it on
+the remaining pages with its notes so far, never accepts a partial read.
+
+**E5. Fixture cases.** A critic run that reads only pages 1–20 of a 60-page fixture is refused at
+`record-score`; a report with no reading record is NOT SCORED; a receipt for an earlier render (hash mismatch)
+is refused.
+
+**Cost:** a full read of a 90-page PDF per critic per round is large (not measured; measure on POGM4 in E1).
+Per the governing instruction, accuracy wins: the cost is reported, not cut.
+
 ### C. Loop stop (from the memo; lower cost in the record)
 
 **C1.** Record the open-finding count per round. If the count does not fall across two rounds, or a closed
@@ -171,7 +213,7 @@ finding comes back (same location and category), stop and put it to the author. 
    Each must be refused.
 2. B1–B3 and B4, with a fixture case: a draft at 91 pages with a 58-page appendix against JRER-like norms must
    FAIL; results before hypotheses in the intro must be flagged.
-3. A4 (after D1), A5, A6, B5.
+3. A4 (after D1), A5, A6 together with E (critics read the whole paper), B5.
 4. B6, B7, C1.
 
 Each item is its own branch and local commit, and passes `check_fork` and the full test suite. Live evals run

@@ -17,6 +17,7 @@ design:
   sample: ["every unit-year in data/raw/panel.csv"]
   hypotheses:
     H1: {estimand: "ATT of adoption on the outcome", outcome: outcome, spec: m_main, direction: positive}
+  premises: [P-001, P-002]
   headline: M1
   models:
     M1: {outcome: outcome, comparison: staggered-adoption two-way fixed effects, baseline: ["2011/2015"], post: ["2016/2020"], seasonality: none, chunks: [estimate-main]}

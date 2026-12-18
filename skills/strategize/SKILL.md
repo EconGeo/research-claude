@@ -45,6 +45,7 @@ Workflow:
    Pass the strategist **only the chosen design's** checklist —
    `.claude/skills/strategize/templates/design-checklists/<design>.md`, one of `did`,
    `event-study`, `iv`, `rdd`, `structural`, `descriptive`, `conceptual-review`.
+3b. Register premises: `.claude/skills/strategize/templates/premise-registry.md`.
 4. Dispatch strategist-critic (4-phase audit,
    `.claude/skills/review/templates/causal-audit-4-phases.md`) on the new memo, by filename.
    Returns text; **session saves** to `quality_reports/reviews/strategist-critic_<date>.md`,

@@ -20,6 +20,7 @@ import design_block as dsb
 import author_token as tok
 import qmd_chunks
 import source_check
+import premise_registry as prem
 
 STATE_REL = Path("quality_reports") / "pipeline_state.json"
 LOG_REL = Path("quality_reports") / "agent_dispatch.jsonl"
@@ -546,7 +547,7 @@ def design_cmd(root: Path, a) -> int:
         if not a.signer: sys.exit("usage: design sign --signer NAME")
         new_block = dsb.design_block(text)
         if new_block is None: print("design sign: no design: block in the manuscript front matter"); return 1
-        probs = design_check_problems(root, text)
+        probs = design_check_problems(root, text) + premise_gate(root, ms, text)
         if probs: print("design sign: refused — " + "; ".join(probs)); return 1
         if st == "SIGNED": print("design sign: already signed and unchanged"); return 0
         if st == "CHANGED":
@@ -575,6 +576,61 @@ def design_cmd(root: Path, a) -> int:
         lock = dsb.read_lock(root); lock.update({"status": "unlocked", "reason": a.reason, "unlocked_at": now()})
         dsb.write_lock(root, lock)
         print("design: UNLOCKED — edit the design: block, show it to the author, who approves `design sign` in chat"); return 0
+    return 2
+
+# ── premises (plan 2026-12-18, A1–A3) ─────────────────────────────────────────
+def premise_gate(root: Path, ms: Path, text: Optional[str] = None) -> List[str]:
+    """Why the premises the design rests on do not stand (empty = pass); see premise_registry.gate_problems."""
+    prem.label_fn = chunk_labels
+    text = ms.read_text() if text is None else text
+    exempt = dsb.design_block(text) is None and bool(design_exempt(root))
+    return prem.gate_problems(root, ms, text, exempt=exempt)
+
+def premise_cmd(root: Path, a) -> int:
+    import findings_ledger as fl
+    prem.label_fn = chunk_labels
+    path = root / prem.PREMISES_REL; op = a.op
+    try: ms: Optional[Path] = declared_manuscript(root)
+    except SystemExit: ms = None
+    if op == "add":
+        if not a.kind or not a.claim: print("premise add: requires --kind " + "|".join(prem.KINDS) + " and --claim TEXT"); return 2
+        try: pid = prem.add(path, a.kind, a.claim)
+        except ValueError as e: print(f"premise add: {e}"); return 2
+        print(f"premise: added {pid} (UNVERIFIED)" + (" — needs a challenge before verify" if prem.needs_challenge(prem.by_id(path)[pid]) else "")); return 0
+    if op == "show":
+        for r in prem.rows(path):
+            print(f"{r['id']}  {r['kind']}  {r['status']}  {r['claim']}" + (f"\n    evidence: {r['evidence']}" if r['evidence'] else "")
+                  + (f"\n    challenge: {r['challenge']}" if r['challenge'] else ""))
+        return 0
+    if op == "gate":
+        if ms is None: print("premise gate: no declared manuscript"); return 1
+        probs = premise_gate(root, ms)
+        for p in probs: print("MISSING " + p)
+        print("premise gate: " + ("PASS" if not probs else "FAIL")); return 1 if probs else 0
+    row = prem.by_id(path).get(a.id or "")
+    if row is None: print(f"premise {op}: no such premise {a.id!r}"); return 1
+    if op == "challenge":
+        searches = [tuple(s) for s in (a.search or [])]
+        probs = prem.challenge_problems(searches, a.verdict or "")
+        if row["status"] == "CONTRADICTED": probs.append(f"{a.id} is already CONTRADICTED")
+        if probs: print(f"premise challenge: refused — " + "; ".join(probs)); return 1
+        fields = {"challenge": prem.challenge_text(searches, a.verdict), "checked": prem.today()}
+        if a.verdict == "contradicted":
+            fields["status"] = "CONTRADICTED"
+            found = "; ".join(f"{p}: {q} → {f}" for p, q, f in searches)
+            fl.add_question(root / fl.QUESTIONS_REL,
+                            f"Premise {a.id} is contradicted: \"{row['claim']}\". What the searches found: {found}. "
+                            "Every model resting on it is stopped. How should the design change (drop or replace the unit, "
+                            "date or rule)? This is a model-specification question, not a wording one.",
+                            f"design sign and every model resting on {a.id}")
+        prem.update(path, a.id, **fields)
+        print(f"premise: {a.id} challenge recorded, verdict {a.verdict}" + (" — CONTRADICTED; question filed for the author" if a.verdict == "contradicted" else ""))
+        return 0
+    if op == "verify":
+        probs = prem.verify_problems(root, ms, row, a.evidence or "")
+        if probs: print("premise verify: refused — " + "; ".join(probs)); return 1
+        prem.update(path, a.id, status="VERIFIED", evidence=a.evidence, checked=prem.today())
+        print(f"premise: {a.id} VERIFIED"); return 0
     return 2
 
 def producer_hint(pred: Dict[str, Any], ok: bool) -> str:
@@ -699,6 +755,16 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
         return st in DESIGN_OK, f"design-lock: {st} — {why}" + (f" — {NOT_RETRO_FIX}" if st == "NOT-RETROFITTED" else "")
     if t == "model-sweep":
         return sweep_status(root)
+    if t == "premises":
+        # stage: strategy — before the design: block exists, /strategize's exit needs the premises
+        # registered (none CONTRADICTED); once a block exists the full gate applies, as at sign.
+        if pred.get("stage") == "strategy" and dsb.design_block(ctx.ms.read_text()) is None and not design_exempt(root):
+            prem.label_fn = chunk_labels; probs = prem.registered_problems(root)
+        else:
+            probs = premise_gate(root, ctx.ms)
+        return not probs, ("premises: every premise the design rests on is VERIFIED" if not probs else
+                           "premises: " + "; ".join(probs[:4]) + (f" (+{len(probs)-4} more)" if len(probs) > 4 else "")
+                           + " — `pipeline.py premise gate` lists them")
     if t == "ledger-closed":
         import findings_ledger as fl
         b = fl.blocking(root / fl.LEDGER_REL, ctx.agent or "")
@@ -1153,6 +1219,9 @@ def commit_check(root: Path) -> int:
     staged = set(names.split("\0")) - {""}
     oversize = _oversize_staged(root, sorted(staged))
     spec_probs, spec_warns = spec_findings_gate(root, ms, ms_rel, staged)
+    prem.label_fn = chunk_labels
+    spec_probs = spec_probs + [p + " (premise evidence is blocking: restore the source or re-verify the premise)"
+                               for p in prem.evidence_gate(root, ms)]
     if ms_rel not in staged and fp_rel not in staged:
         for w in spec_warns: print(w)
         for p in oversize + spec_probs: print("commit-check: " + p)
@@ -1444,6 +1513,10 @@ def main() -> int:
     rp.add_argument("--by", choices=["author", "session"], default="session")
     qp = sub.add_parser("question"); qp.add_argument("op", choices=["add"]); qp.add_argument("--text", required=True)
     qp.add_argument("--blocks", required=True)
+    pp = sub.add_parser("premise"); pp.add_argument("op", choices=["add", "challenge", "verify", "show", "gate"])
+    pp.add_argument("id", nargs="?"); pp.add_argument("--kind", choices=list(prem.KINDS)); pp.add_argument("--claim")
+    pp.add_argument("--evidence"); pp.add_argument("--verdict", choices=list(prem.VERDICTS))
+    pp.add_argument("--search", nargs=3, action="append", metavar=("PLACE", "QUERY", "FOUND"))
     lg = sub.add_parser("log"); lg.add_argument("agent"); lg.add_argument("--source", default="skill")
     a = ap.parse_args(); root = Path(a.root).resolve()
     if a.cmd == "registry": return registry_check(root)
@@ -1465,6 +1538,7 @@ def main() -> int:
     if a.cmd == "render": return render_cold(root)
     if a.cmd == "design": return design_cmd(root, a)
     if a.cmd == "ledger": return ledger_cmd(root, a)
+    if a.cmd == "premise": return premise_cmd(root, a)
     if a.cmd == "sweep": return sweep_cmd(root, a)
     if a.cmd == "ruling": return ruling_cmd(root, a)
     if a.cmd == "question": return question_cmd(root, a)

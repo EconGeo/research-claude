@@ -168,6 +168,8 @@ agents:
         file: quality_reports/strategy/*/strategy_memo_[0-9]*.md
         heading: Threats
         select: newest
+      - type: premises
+        stage: strategy
     critic: strategist-critic
     escalation_target: user
     component: strategy
@@ -274,6 +276,8 @@ agents:
         component: strategy
         min: 80
       - type: design-lock
+      - type: premises
+        producer: /strategize
     produces:
       - type: chunk
         label_glob: tbl-*

@@ -15,6 +15,7 @@ design:
   sample: ["units observed before and after the rule"]
   hypotheses:
     H1: {estimand: "ATT", outcome: y, spec: m_h1, direction: negative}
+  premises: [P-001, P-002]
   headline: M1
   models:
     M1: {outcome: y, comparison: within-unit, baseline: ["2018/2019"], post: ["2020/2021"], seasonality: none, chunks: [estimate-main]}
@@ -38,13 +39,33 @@ m2 <- 2
 ```
 """
 
+BASE_PREMISES = """# Premise registry
+
+Written only by `pipeline.py premise add|challenge|verify` (plan 2026-12-18, A1–A3). One row per factual
+premise the design rests on. `kind`: treatment · date · coverage · rule · other. `status`: UNVERIFIED ·
+VERIFIED · CONTRADICTED. `evidence`: `src:<sources.csv id>` (found verbatim by source_check) or
+`chunk:<label> = <printed value>`; a plan, memo or earlier prose is never evidence. `challenge`: the
+searches run against the premise (place: query → found) and the verdict. The design names the premises
+it rests on in `design.premises`; `design sign`, `pre coder` and commit-check refuse while any is not VERIFIED.
+
+| id | added | kind | claim | status | evidence | challenge | checked |
+|---|---|---|---|---|---|---|---|
+| P-001 | 2026-12-18 | treatment | Units outside the rule are untreated in 2018–2021 | VERIFIED | chunk:estimate-main = 1 | data: units with the rule flag off → none adopt ¦ web: rule archive → no other jurisdiction adopts ¦ verdict: upheld | 2026-12-18 |
+| P-002 | 2026-12-18 | date | The rule took effect 2020-01-01 | VERIFIED | chunk:estimate-main = 1 |  | 2026-12-18 |
+"""
+
+def seed_premises(root):
+    """The verified premise registry BASE's `design.premises` names (plan 2026-12-18, A1-A3)."""
+    p = pathlib.Path(root) / "quality_reports" / "premises.md"; p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(BASE_PREMISES)
+
 class TestBlock(unittest.TestCase):
     def test_extracts_block_only(self):
         b = db.design_block(BASE)
         self.assertTrue(b.startswith("design:"))
         self.assertNotIn("format:", b); self.assertNotIn("title:", b)
     def test_span(self):
-        self.assertEqual(db.design_span(BASE), (3, 18))
+        self.assertEqual(db.design_span(BASE), (3, 19))
     def test_no_front_matter_or_block(self):
         self.assertIsNone(db.design_block("Body only\n"))
         self.assertIsNone(db.design_hash("---\ntitle: x\n---\n"))

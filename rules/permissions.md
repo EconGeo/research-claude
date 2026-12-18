@@ -92,6 +92,7 @@ read; this file exists so the registry is readable in a linked project.
   - heading **Assumptions** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
   - heading **Robustness Plan** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
   - heading **Threats** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
+  - every premise the `design:` block names (`design.premises`) is VERIFIED in `quality_reports/premises.md` — before a block exists, the treatment and date premises are registered and none is CONTRADICTED
   - paired critic completed after the creator, **and** the creator's component carries a score recorded after that completion (no component: log only) — *appended by `post`, not declared*
 - **CRITIC:** strategist-critic
 - **ESCALATION_TARGET:** user
@@ -163,6 +164,7 @@ read; this file exists so the registry is readable in a linked project.
 - **REQUIRES:** 
   - strategy score ≥ 80
   - the manuscript's `design:` block is signed and unchanged (or the project has none yet)
+  - every premise the `design:` block names (`design.premises`) is VERIFIED in `quality_reports/premises.md` — produced by `/strategize`
 - **PRODUCES:**
   - ≥1 chunk(s) labelled `tbl-*`
   - ≥1 chunk(s) labelled `fig-*`

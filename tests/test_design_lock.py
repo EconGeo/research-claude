@@ -2,7 +2,7 @@ import csv, json, pathlib, shutil, subprocess, sys, tempfile, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIPE = ROOT / "scripts" / "pipeline.py"
 sys.path.insert(0, str(ROOT / "tests")); sys.path.insert(0, str(ROOT / "scripts"))
-from test_design_block import BASE
+from test_design_block import BASE, seed_premises
 import author_token as tok, design_block as dsb
 
 def run(*a, root):
@@ -16,7 +16,7 @@ class DesignCase(unittest.TestCase):
         (self.t / "rules").mkdir(); shutil.copy(ROOT / "rules" / "registry.yaml", self.t / "rules" / "registry.yaml")
         (self.t / "explorations").mkdir()
         for f in ("power.qmd", "size.qmd"): (self.t / "explorations" / f).write_text("---\ntitle: check\n---\n")
-        self.ms = self.t / "m.qmd"; self.ms.write_text(BASE)
+        self.ms = self.t / "m.qmd"; self.ms.write_text(BASE); seed_premises(self.t)
     def tearDown(self): shutil.rmtree(self.t)
     def approve(self, op, reason=None):        # stands in for hooks/design-token.py
         tok.issue(self.t, op, reason, dsb.design_hash(self.ms.read_text()))
