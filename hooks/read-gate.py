@@ -150,6 +150,11 @@ def sections_touched(text: str, old: str):
     if lines and lines[0].strip() == "---":
         end_yaml = next((i for i, l in enumerate(lines[1:], 2) if l.strip() in ("---", "...")), 1)
         start = end_yaml + 1
+        # An edit wholly inside the YAML front matter needs the front matter only, fences
+        # included (L-016, 2026-12-19): the first section otherwise runs from line 1 to the
+        # first heading, thousands of setup lines that a front-matter edit does not touch.
+        if end_yaml > 1 and last <= end_yaml:
+            return [1, end_yaml]
     for i in range(start, len(lines) + 1):
         line = lines[i - 1]
         if FENCE.match(line):
