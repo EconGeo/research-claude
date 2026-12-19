@@ -58,6 +58,7 @@ class TestRegistry(unittest.TestCase):
                      "prose-check": {"type": "prose-check"}, "chunk": {"type": "chunk", "label_glob": "t-*", "min": 1},
                      "no-source": {"type": "no-source"}, "design-lock": {"type": "design-lock"}, "ledger-closed": {"type": "ledger-closed"}, "model-sweep": {"type": "model-sweep"}, "premises": {"type": "premises"},
                      "citation-sources": {"type": "citation-sources"}, "verify-claims": {"type": "verify-claims"},
+                     "journal-norms": {"type": "journal-norms"}, "journal-form": {"type": "journal-form"},
                      "section": {"type": "section", "file": "manuscript", "heading": "H"},
                      "any_of": {"type": "any_of", "of": [{"type": "path", "glob": "x/*.md"}]}}
         self.assertEqual(set(synthetic), rl.PRED_TYPES, "a new predicate type needs a synthetic case here")

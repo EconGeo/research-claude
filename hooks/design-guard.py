@@ -74,7 +74,8 @@ def writes_approvals(cmd: str) -> bool:
 
 PIPELINE_ONLY = {"design_lock.json", "design_token.json", "dialog_pending.json", "design_amendments.csv", "design_amendments.md",
                  "source_approvals.csv",
-                 "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md", "premises.md", "premise_review.json"}
+                 "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md", "premises.md", "premise_review.json",
+                 "journal_norms_approval.json"}
 
 def deny(msg):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -82,7 +83,7 @@ def deny(msg):
 
 # A Bash command that names none of these can trip no check below, so it returns before any
 # file is read (this hook runs on every Bash call; keep the common case to a regex).
-BASH_TRIGGER_RE = re.compile(r"reads|design|dialog_pending|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
+BASH_TRIGGER_RE = re.compile(r"reads|norms_approval|design|dialog_pending|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
 
 def main() -> int:
     payload = json.load(sys.stdin); root = Path(os.environ.get("CLAUDE_PROJECT_DIR", "")).resolve()
@@ -101,6 +102,9 @@ def main() -> int:
         deny("the author token and the dialog record are written only by the design-token hook."); return 0
     if re.search(r"\bauthor_token\b", cmd):
         deny("the author token module is run only by the design-token hook and pipeline.py."); return 0
+    if "journal_norms_approval" in cmd and (READS_WRITE_RE.search(cmd) or INTERP_RE.search(cmd)):
+        deny("journal_norms_approval.json is written only by `pipeline.py norms approve-exemplars|approve-model` with the "
+             "author's token; a Bash command may read it but not write it or name it beside an interpreter."); return 0
     if writes_approvals(cmd):
         deny("source_approvals.csv is written only by `pipeline.py sources approve` with the author's "
              "token; a Bash command naming it may only read or stage it.")
@@ -110,7 +114,7 @@ def main() -> int:
              "(the prompt could carry an approval line); pass the prompt as an argument."); return 0
     if re.search(r"\bdesign_lock\b", cmd) and INTERP_RE.search(cmd):
         deny("design_lock.json is written only by pipeline.py; an interpreter command may not name it."); return 0
-    if cmd and CLAUDE_RE.search(cmd) and re.search(r"approve\s+(design|sources|keep)", cmd, re.I):
+    if cmd and CLAUDE_RE.search(cmd) and re.search(r"approve\s+(design|sources|keep|exemplars|model\s+paper)", cmd, re.I):
         deny("a session never submits an approval line (a nested claude would self-issue the author "
              "token); the author approves in their own chat message."); return 0
     ms = db.manuscript_path(root)

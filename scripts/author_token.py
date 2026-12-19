@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """author_token.py — the author's one-time approval for `pipeline.py design sign|unlock` (spec §0.3)
 and for `pipeline.py sources approve <id>…` (the line `approve sources: <id>[, <id>…]`) and for
-`pipeline.py ledger keep F-NNN` (the line `approve keep: F-NNN: <the author's words>`).
+`pipeline.py ledger keep F-NNN` (the line `approve keep: F-NNN: <the author's words>`), and for
+`pipeline.py norms approve-exemplars` (`approve exemplars`, bound to the exemplar list as it stood) and
+`pipeline.py norms approve-model <key>` (`approve model paper: <key>`; plan 2026-12-18 B2, D3/D3b).
 
 The author approves in chat; .claude/hooks/design-token.py (UserPromptSubmit) turns the approval line
 into this token, and `design sign|unlock` refuses without a fresh one. The author's answer in a
@@ -25,6 +27,8 @@ SOURCES_RE = re.compile(r"^approve sources(?:\s*:\s*(\S.*?)?)?\.?$", re.I)
 # `approve keep: F-012: <the author's own words>` — the author keeps a model-specification finding as
 # it stands. The words are required and are recorded verbatim in the ledger (core rule 17).
 KEEP_RE = re.compile(r"^approve keep\s*:\s*(F-\d+)\s*:\s*(\S.*?)\.?$", re.I)
+EXEMPLARS_RE = re.compile(r"^approve exemplars\.?$", re.I)
+MODEL_RE = re.compile(r"^approve model paper\s*:\s*(\S+?)\.?$", re.I)
 FENCE_RE =re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 def _now(now: Optional[dt.datetime]) -> dt.datetime:
@@ -58,11 +62,16 @@ def approval(prompt: str) -> Optional[Tuple[str, Optional[str]]]:
         m = KEEP_RE.match(line)
         if m:
             found.append(("keep", f"{m.group(1).upper()}: {m.group(2)}", True))
+        if EXEMPLARS_RE.match(line):
+            found.append(("exemplars", None, False))
+        m = MODEL_RE.match(line)
+        if m:
+            found.append(("model", m.group(1), True))
     if len(found) != 1:
         return None
     op, reason, has_colon = found[0]
-    if op == "keep":
-        return ("keep", reason)
+    if op in ("keep", "exemplars", "model"):
+        return (op, reason)
     if op == "sources":
         ids = source_ids(reason)
         return ("sources", ",".join(ids)) if ids else None
@@ -80,6 +89,8 @@ DIALOG_KEEP_RE = re.compile(r"^keep\s+(F-\d+)\.?$", re.I)
 DIALOG_SIGN_RE = re.compile(r"^sign design\.?$", re.I)
 DIALOG_UNLOCK_RE = re.compile(r"^unlock design(?:\s*:\s*(\S.*?))?\.?$", re.I)
 DIALOG_SOURCES_RE = re.compile(r"^approve sources\s*:\s*(\S.*?)\.?$", re.I)
+DIALOG_EXEMPLARS_RE = re.compile(r"^approve exemplars\.?$", re.I)
+DIALOG_MODEL_RE = re.compile(r"^model paper\s*:\s*(\S+?)\.?$", re.I)
 
 def dialog_approval(answer: str, question: str = "", notes: Optional[str] = None
                     ) -> Optional[Tuple[str, Optional[str]]]:
@@ -101,9 +112,16 @@ def dialog_approval(answer: str, question: str = "", notes: Optional[str] = None
     if m:
         ids = source_ids(m.group(1))
         return ("sources", ",".join(ids)) if ids else None
+    if DIALOG_EXEMPLARS_RE.match(a):
+        return ("exemplars", None)
+    m = DIALOG_MODEL_RE.match(a)
+    if m:
+        return ("model", m.group(1))
     return None
 
 def _name(op: Optional[str]) -> str:
+    if op == "exemplars": return "approve exemplars"
+    if op == "model": return "model paper"
     return op if op in ("sources", "keep") else f"design {op}"
 
 def _path(root: Path) -> Path:
@@ -141,6 +159,10 @@ def check(root: Path, op: str, design_hash: Optional[str], reason: Optional[str]
     if t is None:
         if op == "keep":
             return False, "no author token — the author keeps a finding by choosing `Keep F-NNN` in a question dialog, or in chat with the line `approve keep: F-NNN: <their own words>`"
+        if op == "exemplars":
+            return False, "no author token — the author approves the exemplar list by choosing `Approve exemplars` in a question dialog, or in chat with the line `approve exemplars`"
+        if op == "model":
+            return False, "no author token — the author picks the model paper by choosing `Model paper: <key>` in a question dialog, or in chat with the line `approve model paper: <key>`"
         if op == "sources":
             return False, "no author token — the author approves by choosing `Approve sources: <id>[, <id>…]` in a question dialog, or in chat with the line `approve sources: <id>[, <id>…]`"
         return False, (f"no author token — the author approves by choosing `{op.capitalize()} design" + (": <their reason>`" if op == "unlock" else "`")
@@ -154,6 +176,12 @@ def check(root: Path, op: str, design_hash: Optional[str], reason: Optional[str]
     # The sources token carries no design hash; its ids are the binding (set equality, any order).
     if op == "sources" and reason is not None and set(source_ids(reason) or []) != set(source_ids(t.get("reason")) or []):
         return False, f"the author approved sources {t.get('reason')!r}; approve exactly those ids"
+    if op == "model":    # bound to one exemplar key
+        if (t.get("reason") or "") != (reason or ""):
+            return False, f"the author picked model paper {t.get('reason')}, not {reason}"
+        return True, t["issued_at"]
+    if op == "exemplars" and t.get("design_hash") != design_hash:
+        return False, "the author approved a different exemplar list — show the author the list as it stands and ask again"
     if op == "keep":   # bound to one finding id; the words are the token's, read back by the caller
         if keep_parts(t.get("reason"))[0] != (reason or "").upper():
             return False, f"the author kept {keep_parts(t.get('reason'))[0]}, not {reason}"

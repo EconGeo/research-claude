@@ -314,6 +314,11 @@ check_project() {
       bad manuscript-declared "no 'manuscript: <file>.qmd' line in CLAUDE.md"
     else warn manuscript-declared "no manuscript yet — /pipeline refuses until one is declared"; fi
   else bad manuscript-declared "CLAUDE.md declares $decl manuscripts; exactly one is required"; fi
+  # Plan 2026-12-18 B1: the target journal is declared, so /write norms and `pre writer` know which norms apply.
+  local tj; tj="$(grep -cE '^target-journal:[[:space:]]*[^[:space:]]' "$P/CLAUDE.md" 2>/dev/null || true)"; tj="${tj:-0}"
+  if [[ "$tj" -eq 1 ]]; then ok target-journal "$(sed -nE 's/^target-journal:[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$P/CLAUDE.md")"
+  elif [[ "$tj" -eq 0 ]]; then warn target-journal "no 'target-journal: <name>' line in CLAUDE.md — \`pre writer\` refuses until one is declared and /write norms has run"
+  else warn target-journal "CLAUDE.md declares $tj target journals; exactly one is required"; fi
   # CLAUDE.md loads into every session; dated history in it gets asserted as current fact
   # (rules diet, docs/plans/2026-10-12_rule-diet.md). History belongs in the project's own docs history file.
   local cl; cl="$(wc -l < "$P/CLAUDE.md" 2>/dev/null | tr -d ' ')"; cl="${cl:-0}"

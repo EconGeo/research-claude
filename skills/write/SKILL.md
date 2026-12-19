@@ -1,7 +1,7 @@
 ---
 name: write
 description: Draft academic paper sections using paragraph-level argument moves. Cleanup pass strips AI patterns after drafting. Replaces the old draft-paper and humanizer commands.
-argument-hint: "[section or mode: intro | strategy | results | conclusion | abstract | full | humanize | style-guide] [file path (optional)] [--yes]"
+argument-hint: "[section or mode: intro | strategy | results | conclusion | abstract | full | norms | humanize | style-guide] [file path (optional)] [--yes]"
 allowed-tools: Read,Grep,Glob,Write,Edit,Bash,Agent
 ---
 
@@ -100,6 +100,12 @@ Flag items that need attention:
 - **BLOCKED items:** Results/Conclusion cannot be drafted without an estimation chunk and a clean render
 - **VERIFY items:** Citations that need user confirmation
 - **VOICE items:** Style guide not yet extracted (drafting blocked until resolved)
+
+### `/write norms` — The Target Journal's Norms
+
+Before the first draft (`pre writer` refuses without it): eight exemplars from the `target-journal:` in
+`CLAUDE.md`, approved by the author, read to the end and measured, plus an approved model paper. Follow
+`.claude/skills/write/templates/journal-norms.md`; done when `pipeline.py norms status` prints PASS.
 
 ### `/write style-guide [paper-dir]` — Extract Personal Voice
 

@@ -16,3 +16,5 @@ check_single_manuscript.py
 source_check.py
 citation_source_check.py
 source_comments.lua
+journal_norms.py
+journal_form_check.py

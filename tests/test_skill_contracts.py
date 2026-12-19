@@ -104,7 +104,9 @@ BUDGET = {
     # 2026-12-18 (plan A5, sourced paraphrases): write 9,600 -> 9,750. Step 4 points to
     # templates/source-paraphrases.md (the `.src` / ZotPilot passage-id rule and the /verify-claims run
     # `post writer` now needs); measured 9,730.
-    "write": 9750,
+    # 2026-12-19 (plan B2, journal norms): write 9,750 -> 10,100. The `/write norms` mode: what it
+    # produces, the template it follows and its done test; measured 10,089.
+    "write": 10100,
     # 2026-09-24 (option gates, Task A3): discover 6,200 -> 7,300. Four gates (question
     # framings, journal tiers, data shortlist, ideas), each a wait instruction; measured 7,195.
     # 2026-09-24 (routing, Task B5): discover 7,300 -> 7,500. Ideate's novelty check now

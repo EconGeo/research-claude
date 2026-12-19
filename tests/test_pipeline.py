@@ -91,6 +91,15 @@ class FixtureCase(unittest.TestCase):
         rc, out = run("sweep", "record", "--summary", f"quality_reports/audits/model_sweep_{date}_SUMMARY.md", root=self.t)
         self.assertEqual(rc, 0, out); return out
     def log(self, agent): self.assertEqual(run("log", agent, root=self.t)[0], 0)
+    def approve_norms(self, model="p1"):
+        """The author's approval of the fixture's exemplar list and model paper (plan B3); test tokens
+        stand in for the dialog answers."""
+        sys.path.insert(0, str(ROOT / "scripts")); import author_token as tok, journal_norms as jn
+        _, _, norms, probs = jn.load(self.t); self.assertEqual(probs, [])
+        tok.issue(self.t, "exemplars", None, jn.exemplars_hash(jn.exemplar_keys(norms)))
+        rc, out = run("norms", "approve-exemplars", root=self.t); self.assertEqual(rc, 0, out)
+        tok.issue(self.t, "model", model, None)
+        rc, out = run("norms", "approve-model", model, root=self.t); self.assertEqual(rc, 0, out)
 
 class TestManuscript(FixtureCase):
     def test_declared(self):
@@ -300,6 +309,8 @@ class TestPredicates(FixtureCase):
         run("state", "record-score", "code", "85", "--critic", "coder-critic", "--report", "r.md", root=self.t)
         rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("model-sweep: no model sweep recorded", out)
         self.record_sweep()
+        rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 1, out); self.assertIn("journal-norms: the author has not approved", out)
+        self.approve_norms()
         rc, out = run("pre", "writer", root=self.t); self.assertEqual(rc, 0, out)   # render runs here (fixture renders)
     def test_post_coder_needs_critic(self):
         """`critic-ran` carries both halves of the contract, and reports its three failure
@@ -761,7 +772,7 @@ class TestNext(FixtureCase):
         """Adoption: code scored by coder-critic, coder never in the log. The stage is CLOSED
         (and says why), the stages before it are SKIPPED, and the frontier moves to manuscript
         — whose `pre writer` passes on the fixture (code >= 80, a tbl-* chunk, a render)."""
-        run("state", "init", root=self.t); self.record("code", 85); self.record_sweep()
+        run("state", "init", root=self.t); self.record("code", 85); self.record_sweep(); self.approve_norms()
         rc, out = run("next", root=self.t)
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"CLOSED\s+code\s.*no creator completion logged")

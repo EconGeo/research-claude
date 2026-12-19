@@ -23,7 +23,8 @@ with an approval line.
 Question dialogs (PreToolUse and PostToolUse, matcher AskUserQuestion). The author's answer in a
 dialog approves too, when it has one of the fixed forms in `author_token.dialog_approval`:
 `Keep F-NNN`, `Sign design`, `Unlock design: <reason>` (or the label `Unlock design` with the reason
-in the dialog's notes), `Approve sources: <id>[, <id>…]`. It issues the same token with the same
+in the dialog's notes), `Approve sources: <id>[, <id>…]`, `Approve exemplars` (bound to the norms file's
+exemplar list as it stands), `Model paper: <key>`. It issues the same token with the same
 bindings (design hash or source fingerprints, 30 minutes, one use). A session must not answer its
 own dialog: the PreToolUse branch refuses an AskUserQuestion call that arrives with `answers` already
 filled in, and records every other call's id as asked unanswered; the PostToolUse branch issues a
@@ -47,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import author_token as tok
 import design_block as dsb
 import source_check
+import journal_norms as jn
 
 PENDING_REL = Path(".claude") / "state" / "dialog_pending.json"
 EVENT = "UserPromptSubmit"
@@ -79,6 +81,24 @@ def grant(root: Path, op: str, reason, via: str) -> int:
     """Issue the token for one approval, from a chat line or a dialog answer, and say so."""
     if op == "sources":
         return sources_token(root, reason, via)
+    if op == "exemplars":
+        j, path, norms, probs = jn.load(root)
+        probs = probs or jn.list_problems(root, norms)
+        if probs:
+            tok.revoke_unused(root)
+            say(f"design-token: the author's {via} `approve exemplars` issued no token: " + "; ".join(probs)
+                + ". Fix the Exemplars table, show it to the author and ask again.")
+            return 0
+        keys = jn.exemplar_keys(norms)
+        tok.issue(root, "exemplars", None, jn.exemplars_hash(keys))
+        say(f"design-token: the author approved the {len(keys)}-paper exemplar list for {j} in this {via}. The token is good "
+            "for one `pipeline.py norms approve-exemplars` this turn, for the list exactly as it stands: " + ", ".join(keys) + ".")
+        return 0
+    if op == "model":
+        tok.issue(root, "model", reason, None)
+        say(f"design-token: the author picked {reason} as the model paper in this {via}. The token is good for one "
+            f"`pipeline.py norms approve-model {reason}` this turn.")
+        return 0
     if op == "keep":
         fid, words = tok.keep_parts(reason)
         tok.issue(root, "keep", reason, None)

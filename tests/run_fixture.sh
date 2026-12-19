@@ -83,6 +83,16 @@ expect_fail pre-writer-no-sweep python3 "$RC/scripts/pipeline.py" --root "$T" pr
 # the model sweep (core rule 19): stub reports stand in for the model-auditor's, saved by the session
 mkdir -p "$T/quality_reports/audits" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_M1.md" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md"
 run         record-sweep     python3 "$RC/scripts/pipeline.py" --root "$T" sweep record --summary quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md
+# journal norms (plan 2026-12-18 B3): the fixture ships a norms file for its target journal; `pre writer`
+# refuses until the author approves the exemplar list and a model paper. Test tokens stand in for the
+# author's dialog answers (`Approve exemplars`, `Model paper: p1`).
+expect_fail pre-writer-no-norms-approval python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
+run         norms-approve    python3 -c "import sys, pathlib; sys.path.insert(0, sys.argv[1] + '/scripts'); import author_token as t, journal_norms as jn, subprocess
+root = pathlib.Path(sys.argv[2]); j, p, n, probs = jn.load(root); assert not probs, probs
+t.issue(root, 'exemplars', None, jn.exemplars_hash(jn.exemplar_keys(n)))
+assert subprocess.run([sys.executable, sys.argv[1] + '/scripts/pipeline.py', '--root', str(root), 'norms', 'approve-exemplars']).returncode == 0
+t.issue(root, 'model', 'p1', None)
+assert subprocess.run([sys.executable, sys.argv[1] + '/scripts/pipeline.py', '--root', str(root), 'norms', 'approve-model', 'p1']).returncode == 0" "$RC" "$T"
 run         pre-writer-green python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
 # code is scored after coder's completion, so `next` must call it CLOSED, skip the three
 # discovery stages behind it, and suggest manuscript — the driver starts at the frontier.
