@@ -28,7 +28,8 @@ from tool_input offset/limit (default limit 2000, the Read tool's default). Chun
 State is one file per session + agent under the system temp dir, never in the repo; each
 load-change-save holds a lock and replaces the file atomically, so parallel hooks lose nothing. Bash is gated best-effort
 for in-place writes that name the manuscript (`sed -i`, `perl -i`, `>`, `>>`, `tee`, `cp`/`mv`
-onto it). Fails open on any internal error.
+onto it), and for an interpreter (python, Rscript, node, ruby, perl, awk) whose command names the
+manuscript and carries a file-write call (2026-12-19). Fails open on any internal error.
 """
 # Hook Event: PostToolUse|PreToolUse
 import contextlib, json, os, re, sys, tempfile
@@ -217,6 +218,16 @@ def read_range(tool_input: dict, tool_response) -> list:
     return [start, start + limit - 1]
 
 
+# An interpreter run from Bash (inline -c/-e code, a heredoc, or a script) that names the manuscript
+# and carries a file-write call. Added 2026-12-19 after a python3 heredoc rewrote POGM4's manuscript
+# past the gate: the sed/tee/redirect patterns never saw it.
+INTERPRETER = re.compile(r"\b(python3?|Rscript|R\s+(-e|--vanilla|-f)|node|ruby|perl|awk|gawk)\b")
+WRITE_CALL = re.compile(
+    r"write_text|write_bytes|\.write\(|writelines|open\([^)]*['\"][wa+]|os\.replace|os\.rename|"
+    r"shutil\.(copy|move)|writeLines|write_lines|write_file|readr::write|cat\([^)]*file\s*=|"
+    r"file\.copy|file\.rename|sink\(|writeFileSync|File\.write|-i\s*inplace|print\s*>")
+
+
 def bash_writes(command: str, ms: Path) -> bool:
     name = re.escape(ms.name)
     if not re.search(name, command):
@@ -228,7 +239,9 @@ def bash_writes(command: str, ms: Path) -> bool:
         r"\btee\b[^|;&]*" + name,
         r"\b(cp|mv)\b[^|;&]*" + name + r"\s*($|[;&|])",
     ]
-    return any(re.search(p, command) for p in patterns)
+    if any(re.search(p, command) for p in patterns):
+        return True
+    return bool(INTERPRETER.search(command) and WRITE_CALL.search(command))
 
 
 def deny(reason: str):
