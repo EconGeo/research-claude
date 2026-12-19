@@ -219,7 +219,7 @@ def read_range(tool_input: dict, tool_response) -> list:
 
 
 # An interpreter run from Bash (inline -c/-e code, a heredoc, or a script) that names the manuscript
-# and carries a file-write call. Added 2026-12-19 after a python3 heredoc rewrote POGM4's manuscript
+# and carries a file-write call. Added 2026-12-19 after a python3 heredoc rewrote a paper's manuscript
 # past the gate: the sed/tee/redirect patterns never saw it.
 INTERPRETER = re.compile(r"\b(python3?|Rscript|R\s+(-e|--vanilla|-f)|node|ruby|perl|awk|gawk)\b")
 WRITE_CALL = re.compile(
