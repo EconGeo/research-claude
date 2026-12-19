@@ -102,6 +102,22 @@ class TestRegressionCases(PremiseCase):
             "    M2: {outcome: y, comparison: placebo date, baseline: [\"2018/2019\"], post: [\"2020/2021\"], seasonality: none, chunks: [robustness-alt], "
             "deviation: {decision: D-9, reason: \"placebo at 2019-10-31\"}}"))
         rc, out = self.sign(); self.assertEqual(rc, 1, out); self.assertIn("placebo", out); self.assertIn("2019-10-31", out)
+    def test_window_premise_is_not_an_event(self):
+        # a verified window (a range) never counts as an event date, even when a placebo model's dates overlap it
+        self.register_verified()
+        self.p("add", "--kind", "date", "--claim", "Fit window 2018-01..2019-12, post window 2020-01..2021-12")
+        self.p("verify", "P-003", "--evidence", "chunk:estimate-main = 1")
+        self.ms.write_text(BASE.replace("premises: [P-001, P-002]", "premises: [P-001, P-002, P-003]").replace(
+            "comparison: cross-unit, baseline", "comparison: placebo outcomes 2019-12, baseline"))
+        rc, out = self.sign(); self.assertNotIn("a placebo date must not be an event", out)
+    def test_event_month_outside_placebo_field_is_not_flagged(self):
+        # a model that mentions placebo in one field is not compared on its other fields' dates
+        self.register_verified()
+        self.p("add", "--kind", "date", "--claim", "The court verdict was announced 2019-10-31")
+        self.p("verify", "P-003", "--evidence", "chunk:estimate-main = 1")
+        self.ms.write_text(BASE.replace("premises: [P-001, P-002]", "premises: [P-001, P-002, P-003]").replace(
+            "comparison: cross-unit, baseline", "comparison: placebo outcomes, baseline: [\"2019-10/2019-12\"], extra"))
+        rc, out = self.sign(); self.assertNotIn("a placebo date must not be an event", out)
     def test_assumed_premise_reaching_sign(self):
         self.register_verified()
         self.ms.write_text(BASE.replace('definition: "first permit issued under the new rule"',

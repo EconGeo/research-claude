@@ -190,22 +190,37 @@ def named_premises(design_text: str) -> Optional[List[str]]:
 def _dates_overlap(a: str, b: str) -> bool:
     return a == b or (len(a) == 7 and b.startswith(a)) or (len(b) == 7 and a.startswith(b))
 
+_RANGE = re.compile(r"\d{4}-\d{2}(?:-\d{2})?\s*(?:\.\.|/|–|—|\bto\b|\bthrough\b)\s*\d{4}-\d{2}", re.I)
+_FULL_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+def _placebo_leaves(node) -> List[str]:
+    """Every string in a model entry (nested dicts and lists included) that mentions a placebo."""
+    if isinstance(node, dict): return [s for k, v in node.items() for s in _placebo_leaves(v) + _placebo_leaves(k)]
+    if isinstance(node, (list, tuple)): return [s for v in node for s in _placebo_leaves(v)]
+    return [str(node)] if node is not None and "placebo" in str(node).lower() else []
+
 def placebo_problems(design_text: str, reg: Dict[str, Dict[str, str]]) -> List[str]:
-    """A placebo model whose dates fall on a VERIFIED event date (a dated premise that asserts an event)."""
+    """A placebo date that falls on a VERIFIED event date.
+
+    An event is a single day (YYYY-MM-DD) asserted by a dated premise that is not negative and does not
+    describe a window or range (fit/reference/post windows are boundaries, not events). A placebo date is a
+    date written in the same field of a model entry as the word placebo, so a model that mentions placebo
+    outcomes or placebo tests is not compared on its unrelated window fields (fix 2026-12-19: the old check
+    matched every date in any model mentioning placebo against every verified date, windows included)."""
     events = []
     for r in reg.values():
-        if r["kind"] == "date" and r["status"] == "VERIFIED" and not _NEGATIVE.search(r["claim"]):
-            events += [(d, r["id"]) for d in _DATE.findall(r["claim"])]
+        if r["kind"] == "date" and r["status"] == "VERIFIED" and not _NEGATIVE.search(r["claim"]) \
+                and not _RANGE.search(r["claim"]):
+            events += [(d, r["id"]) for d in _FULL_DATE.findall(r["claim"])]
     models = (dsb.design_dict(design_text) or {}).get("models") or {}
     probs = []
     for mid, m in (models.items() if isinstance(models, dict) else []):
-        blob = f"{mid} {m}"
-        if "placebo" not in blob.lower(): continue
-        for d in _DATE.findall(str(m)):
-            for ev, pid in events:
-                if _dates_overlap(d, ev):
-                    probs.append(f"model {mid} is a placebo but its date {d} is the event date {ev} of {pid} — a placebo date must not be an event")
-    return probs
+        for leaf in _placebo_leaves(m):
+            for d in _DATE.findall(leaf):
+                for ev, pid in events:
+                    if _dates_overlap(d, ev):
+                        probs.append(f"model {mid} is a placebo but its date {d} is the event date {ev} of {pid} — a placebo date must not be an event")
+    return sorted(set(probs))
 
 def gate_problems(root: Path, ms: Optional[Path], design_text: Optional[str], exempt: bool = False) -> List[str]:
     """Why the design's premises do not stand. Empty list = the gate passes.
