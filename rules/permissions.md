@@ -92,12 +92,13 @@ read; this file exists so the registry is readable in a linked project.
   - heading **Assumptions** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
   - heading **Robustness Plan** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
   - heading **Threats** in `quality_reports/strategy/*/strategy_memo_[0-9]*.md` (newest by name)
+  - every premise the `design:` block names (`design.premises`) is VERIFIED in `quality_reports/premises.md` — before a block exists, the treatment and date premises are registered and none is CONTRADICTED
   - paired critic completed after the creator, **and** the creator's component carries a score recorded after that completion (no component: log only) — *appended by `post`, not declared*
 - **CRITIC:** strategist-critic
 - **ESCALATION_TARGET:** user
 - **QUALITY_WEIGHT:** 25 (strategy)
 - **CONDITIONAL:** no
-- **WRITES:** `quality_reports/strategy/`
+- **WRITES:** `quality_reports/strategy/`, `quality_reports/memo_amendments/`
 
 ### strategist-critic
 
@@ -163,6 +164,7 @@ read; this file exists so the registry is readable in a linked project.
 - **REQUIRES:** 
   - strategy score ≥ 80
   - the manuscript's `design:` block is signed and unchanged (or the project has none yet)
+  - every premise the `design:` block names (`design.premises`) is VERIFIED in `quality_reports/premises.md` — produced by `/strategize`
 - **PRODUCES:**
   - ≥1 chunk(s) labelled `tbl-*`
   - ≥1 chunk(s) labelled `fig-*`
@@ -197,9 +199,12 @@ read; this file exists so the registry is readable in a linked project.
   - ≥1 chunk(s) labelled `tbl-*` — produced by `/analyze`
   - `quarto render` exit 0
   - the manuscript's `design:` block is signed and unchanged (or the project has none yet)
+  - a model sweep is recorded over the current model chunks and no spec finding is open — produced by `/review`
 - **PRODUCES:**
   - `quarto render` exit 0
   - `prose_number_check.py` exit 0
+  - every citing sentence in the literature, hypothesis and theory sections sits in a `.src` span or carries a `<!-- zp:<doc_id>:<chunk> -->` passage id (`citation_source_check.py`)
+  - `/verify-claims` passed on the manuscript as it stands, run by claim-verifier after the writer's last completion (`state record-verify-claims`) — produced by `/verify-claims`
   - paired critic completed after the creator, **and** the creator's component carries a score recorded after that completion (no component: log only) — *appended by `post`, not declared*
 - **CRITIC:** writer-critic
 - **ESCALATION_TARGET:** user
@@ -333,6 +338,30 @@ read; this file exists so the registry is readable in a linked project.
 - **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** extraction
 - **REQUIRES:** nothing beyond the research idea
 - **PRODUCES:**
+- **CRITIC:** none
+- **ESCALATION_TARGET:** user
+- **QUALITY_WEIGHT:** 0 (none)
+- **CONDITIONAL:** no
+- **WRITES:** 
+
+### model-auditor
+
+- **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** audit
+- **REQUIRES:** nothing beyond the research idea
+- **PRODUCES:**
+  - `quality_reports/audits/model_sweep_*_*.md` — produced by `/review`
+- **CRITIC:** none
+- **ESCALATION_TARGET:** user
+- **QUALITY_WEIGHT:** 0 (none)
+- **CONDITIONAL:** no
+- **WRITES:** 
+
+### premise-critic
+
+- **ROLE:** infrastructure (agent) · **PARALLEL_GROUP:** strategy
+- **REQUIRES:** nothing beyond the research idea
+- **PRODUCES:**
+  - `quality_reports/reviews/premise-critic_*.md` — produced by `/strategize`
 - **CRITIC:** none
 - **ESCALATION_TARGET:** user
 - **QUALITY_WEIGHT:** 0 (none)

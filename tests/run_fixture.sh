@@ -52,6 +52,10 @@ run state-init            python3 "$RC/scripts/pipeline.py" --root "$T" state in
 # writes the real one.
 run design-token          python3 -c "import sys, pathlib; sys.path.insert(0, sys.argv[1] + '/scripts'); import author_token, design_block
 root = pathlib.Path(sys.argv[2]); author_token.issue(root, 'sign', None, design_block.design_hash((root / 'manuscript_fixture.qmd').read_text()))" "$RC" "$T"
+# a premise-critic review (plan A4) is recorded before sign; tests/premise_review_sim.py stands in for the
+# dispatch: the read receipt the hook would write, the saved report, then `pipeline.py premise review`.
+expect_fail design-sign-unreviewed python3 "$RC/scripts/pipeline.py" --root "$T" design sign --signer fixture
+run premise-review        python3 "$RC/tests/premise_review_sim.py" "$T"
 run design-sign           python3 "$RC/scripts/pipeline.py" --root "$T" design sign --signer fixture
 run design-signed         bash -c "python3 '$RC/scripts/pipeline.py' --root '$T' design status | grep -q 'design: SIGNED'"
 run fingerprint-stub      bash -c "printf '{\"estimates_hash\": \"fixture\", \"data_hash\": \"fixture\", \"design_hash\": \"fixture\", \"models\": [\"m_main\"]}\n' > '$T/quality_reports/render_fingerprint.json'"
@@ -68,8 +72,17 @@ expect_fail post-coder-unscored-red python3 "$RC/scripts/pipeline.py" --root "$T
 # record-score refuses a --report path that does not exist (Phase 2.3) — the stub stands in
 # for the report coder-critic would have returned as text for this session to save.
 mkdir -p "$T/quality_reports/reviews" && echo "stub report" > "$T/quality_reports/reviews/coder-critic_fixture.md"
+# item E (plan 2026-12-18): a score is refused until the critic has read the whole source, in order,
+# and its report opens with a reading record. The red step proves it; tests/fixture_read.py then
+# stands in for the read the hook would record (one 2,000-line Read after another) and the record.
+expect_fail record-code-unread python3 "$RC/scripts/pipeline.py" --root "$T" state record-score code 85 --critic coder-critic --report quality_reports/reviews/coder-critic_fixture.md
+run         simulate-read    python3 "$RC/tests/fixture_read.py" "$T" code quality_reports/reviews/coder-critic_fixture.md
 run         record-code      python3 "$RC/scripts/pipeline.py" --root "$T" state record-score code 85 --critic coder-critic --report quality_reports/reviews/coder-critic_fixture.md
 run         post-coder-green python3 "$RC/scripts/pipeline.py" --root "$T" post coder
+expect_fail pre-writer-no-sweep python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
+# the model sweep (core rule 19): stub reports stand in for the model-auditor's, saved by the session
+mkdir -p "$T/quality_reports/audits" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_M1.md" && echo "stub" > "$T/quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md"
+run         record-sweep     python3 "$RC/scripts/pipeline.py" --root "$T" sweep record --summary quality_reports/audits/model_sweep_2026-12-11_SUMMARY.md
 run         pre-writer-green python3 "$RC/scripts/pipeline.py" --root "$T" pre writer
 # code is scored after coder's completion, so `next` must call it CLOSED, skip the three
 # discovery stages behind it, and suggest manuscript — the driver starts at the frontier.

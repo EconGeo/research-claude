@@ -23,6 +23,14 @@ def pred(p) -> str:
     elif t == "chunk":   s = f"≥{p['min']} chunk(s) labelled `{p['label_glob']}`"
     elif t == "no-source": s = "no `source()` call inside any chunk (INV-19)"
     elif t == "design-lock": s = "the manuscript's `design:` block is signed and unchanged (or the project has none yet)"
+    elif t == "premises": s = ("every premise the `design:` block names (`design.premises`) is VERIFIED in `quality_reports/premises.md`"
+                               + (" — before a block exists, the treatment and date premises are registered and none is CONTRADICTED"
+                                  if p.get("stage") == "strategy" else ""))
+    elif t == "citation-sources": s = ("every citing sentence in the literature, hypothesis and theory sections sits in a `.src` span "
+                                       "or carries a `<!-- zp:<doc_id>:<chunk> -->` passage id (`citation_source_check.py`)")
+    elif t == "verify-claims": s = ("`/verify-claims` passed on the manuscript as it stands, run by claim-verifier after the writer's "
+                                    "last completion (`state record-verify-claims`)")
+    elif t == "model-sweep": s = "a model sweep is recorded over the current model chunks and no spec finding is open"
     elif t == "ledger-closed": s = "no open finding-ledger row or undecided proposal for the creator"
     elif t == "any_of":  s = "any of: " + "; ".join(pred(q) for q in p["of"])
     else: s = t

@@ -68,7 +68,7 @@ tracker's action item.
 **A request to add an analysis or change the design is a proposal.** Record each NEW ANALYSIS
 comment, and any comment that would change the design, with `python3 .claude/scripts/pipeline.py
 ledger add --proposal --creator <coder|writer> --report <referee report> --location <comment id>
---finding "<request>"`. Nothing is built until `ledger accept <ID> --by author` (or, unattended,
+--kind spec|text --finding "<request>"`. Nothing is built until `ledger accept <ID> --by author` (or, unattended,
 `--by session --reason "<why>"`). An unattended accept or reject is a ruling, which the ledger
 command logs (core rule 16). A proposal that touches the `design:` block is a hard stop: write it
 with `pipeline.py question add` and build nothing until the author approves `design unlock` in
@@ -86,7 +86,7 @@ Before every critic dispatch, run `python3 .claude/scripts/pipeline.py dispatch-
 round 2, run `python3 .claude/scripts/pipeline.py critic-context <critic>` and name the file it
 prints in the prompt (`.claude/rules/agents.md` §3). After saving each critic report, add one
 ledger row per finding with `python3 .claude/scripts/pipeline.py ledger add --creator <creator>
---report <report path> --location <where> --finding "<finding>"`.
+--report <report path> --location <where> --kind spec|text --finding "<finding>"`.
 - CLARIFICATION/REWRITE → dispatch writer; run `python3 .claude/scripts/pipeline.py critic-inputs`; dispatch writer-critic naming the log path it prints (it has no Bash and scores Render from that log — `.claude/rules/agents.md` §2); record the score
 - NEW ANALYSIS → after user approval (its proposal row accepted) dispatch coder, then coder-critic; record the score. Then dispatch writer, run `critic-inputs`, and dispatch writer-critic with its log path for the affected section; record the score.
   - `code`: `python3 .claude/scripts/pipeline.py state record-score code <score> --critic coder-critic --deductions <total> --report <path>`

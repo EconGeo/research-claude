@@ -6,8 +6,8 @@ text is what an edit changes. Normalising drops comments, blank lines, trailing 
 CR, so cosmetic edits keep the hash and any value edit changes it. Known limit: a ` #` inside a
 quoted value is read as a comment.
 
-Amendments (spec §0.9) are recorded once, as CSV rows (date, field, old, new, reason) that the
-manuscript's `tbl-design-changes` chunk renders, plus a readable Markdown entry with the diff.
+Amendments (spec §0.9) are recorded once, as CSV rows (date, field, old, new, reason), plus a
+readable Markdown entry with the diff. Both are internal records, never printed in the paper.
 """
 from __future__ import annotations
 import csv, difflib, hashlib, json, re
@@ -152,7 +152,7 @@ def append_amendments(root: Path, rows: List[Dict[str, str]], heading: str, diff
     md = root / AMEND_MD_REL
     if not md.exists():
         md.write_text("# Design amendments\n\nAppend-only. Written by `pipeline.py design sign` and "
-                      "`design seed-amendment`; the manuscript's `tbl-design-changes` chunk renders the CSV.\n")
+                      "`design seed-amendment`. Internal record; never part of a submitted document.\n")
     body = "".join(f"- `{r['field']}`: {r['old'] or '(none)'} → {r['new'] or '(none)'}\n" for r in rows)
     reason = rows[0]["reason"] if rows else ""
     with md.open("a") as f:
@@ -176,3 +176,118 @@ def read_lock(root: Path) -> Optional[dict]:
 def write_lock(root: Path, lock: dict) -> None:
     p = root / LOCK_REL; p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(lock, indent=2) + "\n")
+
+# ── the `models:` map (author ruling 2026-12-11): every model's comparison spec, checked by script ──
+MODEL_FIELDS = ("outcome", "comparison", "baseline", "post", "seasonality", "chunks")
+
+def _split_top(s: str) -> List[str]:
+    """Split a flow body on top-level commas (not inside quotes, braces or brackets)."""
+    out: List[str] = []; depth = 0; quote = ""; cur = ""
+    for ch in s:
+        if quote:
+            cur += ch; quote = "" if ch == quote else quote; continue
+        if ch in "\"'": quote = ch; cur += ch; continue
+        if ch in "{[": depth += 1
+        if ch in "}]": depth -= 1
+        if ch == "," and depth == 0: out.append(cur); cur = ""; continue
+        cur += ch
+    if cur.strip(): out.append(cur)
+    return out
+
+def _scalar(v: str):
+    v = v.strip()
+    if v.startswith("{") and v.endswith("}"):
+        d = {}
+        for part in _split_top(v[1:-1]):
+            k, _, val = part.partition(":")
+            d[k.strip().strip("\"'")] = _scalar(val)
+        return d
+    if v.startswith("[") and v.endswith("]"):
+        return [_scalar(x) for x in _split_top(v[1:-1])]
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'": return v[1:-1]
+    return v
+
+def _parse_map(lines: List[Tuple[int, str]], i: int, indent: int):
+    """A block mapping at `indent` from lines[i:]; returns (dict, next index). Values are scalars, flow
+    maps/lists, nested block mappings or `- item` block lists. A subset of YAML, enough for design:."""
+    out: dict = {}
+    while i < len(lines):
+        ind, ln = lines[i]
+        if ind < indent: break
+        m = re.match(r"^([A-Za-z0-9_.-]+):(?:\s+(.*))?$", ln.strip())
+        if ind > indent or not m: i += 1; continue
+        key, val = m.group(1), (m.group(2) or "").strip()
+        i += 1
+        if val:
+            out[key] = _scalar(val)
+        elif i < len(lines) and lines[i][0] >= ind and lines[i][1].lstrip().startswith("- "):
+            items = []
+            while i < len(lines) and lines[i][0] >= ind and lines[i][1].lstrip().startswith("- "):
+                items.append(_scalar(lines[i][1].lstrip()[2:])); i += 1
+            out[key] = items
+        elif i < len(lines) and lines[i][0] > ind:
+            out[key], i = _parse_map(lines, i, lines[i][0])
+        else:
+            out[key] = ""
+    return out, i
+
+def design_dict(text: str) -> Optional[dict]:
+    """The `design:` block as nested dicts (None with no block)."""
+    b = design_block(text)
+    if b is None: return None
+    lines = [(len(ln) - len(ln.lstrip(" ")), ln) for ln in _normalise(b)][1:]
+    return _parse_map(lines, 0, lines[0][0])[0] if lines else {}
+
+def _windows(v) -> Tuple[str, ...]:
+    items = v if isinstance(v, list) else [v]
+    return tuple(sorted(" ".join(str(x).split()) for x in items if str(x).strip()))
+
+def _show(v) -> str:
+    return "[" + ", ".join(_windows(v)) + "]"
+
+def models_problems(text: str, chunk_labels: Optional[List[str]] = None) -> List[str]:
+    """Why the `models:` map is not signable: a missing field, a window that differs from the headline
+    model's with no `deviation:` naming an author decision, or a chunk label the manuscript lacks."""
+    d = design_dict(text) or {}
+    models, headline = d.get("models"), d.get("headline")
+    if not isinstance(models, dict) or not models:
+        return ["design.models missing — list every model's comparison spec (outcome, comparison, baseline, post, seasonality, chunks, "
+                "and `reference: headline` or `deviation: {decision, reason}`) and name the headline model in design.headline"]
+    if not isinstance(headline, str) or headline not in models:
+        return [f"design.headline {headline!r} is not one of the models ({', '.join(models)})"]
+    probs: List[str] = []; head = models[headline]
+    for mid, m in models.items():
+        if not isinstance(m, dict): probs.append(f"model {mid}: not a mapping of fields"); continue
+        miss = [f for f in MODEL_FIELDS if not (m.get(f) or (f == "outcome" and m.get("outcomes")))]
+        if miss: probs.append(f"model {mid}: missing {', '.join(miss)}")
+        for c in _windows(m.get("chunks")):
+            if chunk_labels is not None and c not in chunk_labels:
+                probs.append(f"model {mid}: chunk {c} is not a chunk label in the manuscript")
+        if mid == headline or miss: continue
+        diffs = [(f, m[f], head.get(f)) for f in ("baseline", "post") if _windows(m[f]) != _windows(head.get(f))]
+        dev, ref = m.get("deviation"), m.get("reference")
+        if ref is not None and ref != "headline":
+            probs.append(f"model {mid}: reference must be `headline` (got {ref!r})")
+        if ref is None and dev is None:
+            probs.append(f"model {mid}: needs `reference: headline` or `deviation: {{decision: <id>, reason: \"...\"}}`")
+        if dev is not None and not (isinstance(dev, dict) and dev.get("decision") and dev.get("reason")):
+            probs.append(f"model {mid}: deviation needs both `decision:` (the author's decision id) and `reason:`")
+        if diffs and ref == "headline":
+            probs.append(f"model {mid} says `reference: headline` but " + "; ".join(
+                f"its {f} {_show(mw)} differs from the headline {headline}'s {_show(hw)}" for f, mw, hw in diffs))
+        elif diffs and dev is None:
+            probs.append(f"model {mid}: " + "; ".join(
+                f"{f} window {_show(mw)} differs from the headline {headline}'s {_show(hw)}" for f, mw, hw in diffs)
+                + " — declare `deviation: {decision: <id>, reason: \"...\"}` naming the author's decision, or change the model to the headline's windows")
+    return probs
+
+def power_size_notes(text: str) -> List[str]:
+    """Power and size results as information lines; never a refusal (author ruling 2026-12-11)."""
+    out: List[str] = []
+    mde, target = check_number(text, "power", "mde"), check_number(text, "power", "target_effect")
+    if mde is not None and target is not None:
+        out.append(f"power: MDE {mde} vs target effect {target}" + (" — the design is underpowered for its own target (information only)" if mde > abs(target) else ""))
+    rej = check_number(text, "size", "rejection_at_0.10")
+    if rej is not None:
+        out.append(f"size: rejection {rej} at the 10% level" + (" — outside 0.07–0.13 (information only)" if abs(rej - 0.10) > 0.03 else ""))
+    return out

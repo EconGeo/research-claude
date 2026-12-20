@@ -87,9 +87,9 @@ class TestGitHooksPath(unittest.TestCase):
 
 class TestClaudeMdCaps(unittest.TestCase):
     """Task 13 (as released): a project CLAUDE.md over 60 lines, or one carrying design facts (a
-    dated treatment or event, a hypothesis line), FAILs once the paper is retrofitted — its
-    manuscript has a `design:` block — and WARNs before, so a re-link of an unretrofitted paper
-    stays green (author ruling 2026-09-28: papers fix findings on their own schedule)."""
+    dated treatment or event, a hypothesis line), FAILs for any paper with a manuscript
+    (author ruling 2026-12-11: no `design:` block fails; supersedes 2026-09-28) and WARNs only
+    when the paper has no manuscript yet."""
     DESIGN = "---\ntitle: T\ndesign:\n  hypotheses:\n    H1: {spec: m1}\n---\n\nBody.\n"
     PLAIN = "---\ntitle: T\n---\n\nBody.\n"
     def setUp(self):
@@ -110,17 +110,28 @@ class TestClaudeMdCaps(unittest.TestCase):
 
     def test_61_lines_fails_when_retrofitted(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 60, self.DESIGN).startswith("FAIL"))
-    def test_61_lines_warns_when_not_retrofitted(self):
+    def test_61_lines_fails_when_not_retrofitted(self):
         l = self.line("claude-md-size", "x\n" * 60, self.PLAIN)
-        self.assertTrue(l.startswith("WARN") and "design: block" in l, l)
+        self.assertTrue(l.startswith("FAIL") and "NOT-RETROFITTED" in l and "approve design sign" in l, l)
+    def test_61_lines_warns_when_design_exempt(self):
+        l = self.line("claude-md-size", "design-exempt: begun before the pipeline\n" + "x\n" * 60, self.PLAIN)
+        self.assertTrue(l.startswith("WARN") and "design-exempt" in l, l)
+    def test_design_facts_warn_when_design_exempt(self):
+        l = self.line("claude-md-design-facts", "design-exempt: why\nTreatment date: 2024-10-01\n", self.PLAIN)
+        self.assertTrue(l.startswith("WARN"), l)
+    def test_design_exempt_ignored_when_retrofitted(self):
+        l = self.line("claude-md-size", "design-exempt: why\n" + "x\n" * 60, self.DESIGN)
+        self.assertTrue(l.startswith("FAIL"), l)
+    def test_61_lines_warns_with_no_manuscript(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 61).startswith("WARN"))   # no manuscript declared
     def test_60_lines_passes(self):
         self.assertTrue(self.line("claude-md-size", "x\n" * 59, self.DESIGN).startswith("PASS"))
     def test_treatment_date_fails_when_retrofitted(self):
         l = self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.DESIGN)
         self.assertTrue(l.startswith("FAIL") and "design:" in l, l)
-    def test_treatment_date_warns_when_not_retrofitted(self):
-        self.assertTrue(self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.PLAIN).startswith("WARN"))
+    def test_treatment_date_fails_when_not_retrofitted(self):
+        l = self.line("claude-md-design-facts", "# P\nTreatment date: 2024-10-01\n", self.PLAIN)
+        self.assertTrue(l.startswith("FAIL") and "NOT-RETROFITTED" in l, l)
     def test_hypothesis_line_fails_when_retrofitted(self):
         self.assertTrue(self.line("claude-md-design-facts", "# P\n- H1: prices fall\n", self.DESIGN).startswith("FAIL"))
     def test_clean_file_passes(self):
@@ -156,5 +167,26 @@ class TestHelpersCurrent(unittest.TestCase):
         self.assertTrue(self.line(self.qmd("x <- 1", design=False)).startswith("PASS"))
     def test_design_block_without_helpers_warns(self):
         self.assertTrue(self.line(self.qmd("x <- 1")).startswith("WARN"))
+
+class TestModelsHelpersCurrent(TestHelpersCurrent):
+    """Once the design: block has a `models:` map, the pasted models helpers must equal the template."""
+    MTPL = (ROOT / "templates" / "models-helpers.R.txt").read_text()
+    def line(self, manuscript):
+        (self.p / "paper.qmd").write_text(manuscript)
+        out = subprocess.run(["bash", SCRIPT, "--project-dir", str(self.p)], capture_output=True, text=True).stdout
+        return next((l for l in out.splitlines() if "[models-helpers-current]" in l), "")
+    def mqmd(self, block, models=True):
+        fm = ("---\ntitle: T\ndesign:\n  headline: M1\n  models:\n    M1: {outcome: y, chunks: [estimate-main]}\n---\n" if models
+              else "---\ntitle: T\ndesign:\n  hypotheses:\n    H1: {spec: m1}\n---\n")
+        return fm + "\n```{r}\n#| label: setup\n" + block + "\n```\n"
+    def test_current_passes(self): self.assertTrue(self.line(self.mqmd(self.MTPL)).startswith("PASS"))
+    def test_no_models_map_is_not_needed(self): self.assertTrue(self.line(self.mqmd("x <- 1", models=False)).startswith("PASS"))
+    def test_models_map_without_helpers_fails(self):
+        l = self.line(self.mqmd("x <- 1")); self.assertTrue(l.startswith("FAIL") and "no pasted models helpers" in l, l)
+    def test_stale_paste_fails(self):
+        l = self.line(self.mqmd(self.MTPL.replace("rc_assert_windows <- function", "rc_assert_windows <- function  # edited\n(")))
+        self.assertTrue(l.startswith("FAIL") and "differ" in l, l)
+    # the parent's helpers-current cases do not apply to this check
+    test_stale_paste_fails_and_names_its_version = test_not_retrofitted_without_block_passes = test_design_block_without_helpers_warns = None
 
 if __name__ == "__main__": unittest.main()

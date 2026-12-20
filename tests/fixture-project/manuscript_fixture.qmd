@@ -17,6 +17,10 @@ design:
   sample: ["every unit-year in data/raw/panel.csv"]
   hypotheses:
     H1: {estimand: "ATT of adoption on the outcome", outcome: outcome, spec: m_main, direction: positive}
+  premises: [P-001, P-002]
+  headline: M1
+  models:
+    M1: {outcome: outcome, comparison: staggered-adoption two-way fixed effects, baseline: ["2011/2015"], post: ["2016/2020"], seasonality: none, chunks: [estimate-main]}
   checks:
     power: {mde: 0.137, target_effect: 0.30, draws: 200, file: explorations/power.qmd}
     size: {rejection_at_0.10: 0.115, reps: 200, file: explorations/size.qmd}
@@ -202,6 +206,49 @@ rc_fingerprint <- function(design_spec = design, classes = rc_model_classes,
 }
 # ---- end claims helpers ----
 
+# ---- models helpers: paste into the setup chunk (cache: false), below the claims helpers ----
+# Source of truth: research-claude templates/models-helpers.R.txt. Do not edit here; re-paste.
+# Needed once the design: block carries a `models:` map (every model's comparison spec). Each model
+# chunk calls rc_assert_windows() so the windows the code actually used equal the windows the signed
+# block declares: the code cannot drift from the block, and a render stops when it does.
+# check_install compares the pasted block (this line to the end marker) with the template byte for byte.
+rc_models_helpers_version <- "2026-12-11.1"
+
+# A window as the text the block uses: "first/last", or one value when first == last. `values` are
+# dates (formatted with `date_format`) or numbers such as years.
+rc_window <- function(values, date_format = "%Y-%m-%d") {
+  values <- values[!is.na(values)]
+  if (length(values) == 0) stop("rc_window: no values - the model's window is empty", call. = FALSE)
+  if (is.numeric(values)) { first_text <- format(min(values)); last_text <- format(max(values)) }
+  else { first_text <- format(min(values), date_format); last_text <- format(max(values), date_format) }
+  if (first_text == last_text) first_text else paste(first_text, last_text, sep = "/")
+}
+
+.rc_window_set <- function(windows) sort(trimws(as.character(unlist(windows))))
+
+# Stop unless the model's actual baseline and post windows equal those declared for `model_id` in
+# design$models. `baseline` and `post` are character vectors of windows in the block's own spelling
+# (build them from the data with rc_window(), not by retyping the block).
+rc_assert_windows <- function(model_id, baseline, post, design_spec = design) {
+  declared_model <- design_spec$models[[model_id]]
+  if (is.null(declared_model)) {
+    stop("rc_assert_windows: design$models has no model '", model_id, "' - add it to the design: block",
+         call. = FALSE)
+  }
+  actual_windows <- list(baseline = baseline, post = post)
+  for (window_name in names(actual_windows)) {
+    declared_set <- .rc_window_set(declared_model[[window_name]])
+    actual_set <- .rc_window_set(actual_windows[[window_name]])
+    if (length(declared_set) == 0 || !identical(declared_set, actual_set)) {
+      stop(sprintf("rc_assert_windows: model %s uses %s window [%s] but the design block declares [%s] - fix the model, or the author amends the block",
+                   model_id, window_name, paste(actual_set, collapse = ", "), paste(declared_set, collapse = ", ")),
+           call. = FALSE)
+    }
+  }
+  invisible(TRUE)
+}
+# ---- end models helpers ----
+
 set.seed(20260908L)
 
 design <- rc_design("manuscript_fixture.qmd")
@@ -254,6 +301,7 @@ $$ {#eq-twfe}
 #| label: estimate-main
 #| cache: true
 #| dependson: "build-panel"
+rc_assert_windows("M1", baseline = rc_window(panel$year[panel$year < 2016]), post = rc_window(panel$year[panel$year >= 2016]))
 m_main <- feols(outcome ~ treated | unit + year, data = panel, cluster = ~unit)
 beta_hat <- coef(m_main)[["treated"]]
 se_hat   <- se(m_main)[["treated"]]

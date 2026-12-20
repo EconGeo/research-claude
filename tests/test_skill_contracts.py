@@ -82,7 +82,10 @@ BUDGET = {
     # 2026-10-17 (rule diet tier 2): strategize 8,850 -> 8,900, write 9,050 -> 9,100, discover
     # 7,500 -> 7,550. agents.md left startup loading, so each dispatching skill reads it before its
     # first dispatch (one line); measured 8,860 / 9,073 / 7,532.
-    "strategize": 8900,
+    # 2026-12-18 (premise gate, plan A1-A3): strategize 8,900 -> 8,950. Step 3b points to
+    # templates/premise-registry.md, where the premise add/challenge/verify procedure lives;
+    # measured 8,942.
+    "strategize": 8950,
     # 2026-09-24 (option gates, Task A9): write 7,600 -> 8,100. The GATE 1 / abstract hook
     # gate and the ambiguous-paper-type confirmation; measured 8,033.
     # 2026-09-24 (routing, Task B6): write 8,100 -> 8,200. Step 1 lists the manuscript
@@ -98,7 +101,10 @@ BUDGET = {
     # 2026-10-18 (design lock, Task 13): write 9,100 -> 9,600. Step 0 runs `pre writer` as a
     # blocking step; Step 5 adds dispatch-ok / critic-context and a ledger row per finding;
     # measured 9,584.
-    "write": 9600,
+    # 2026-12-18 (plan A5, sourced paraphrases): write 9,600 -> 9,750. Step 4 points to
+    # templates/source-paraphrases.md (the `.src` / ZotPilot passage-id rule and the /verify-claims run
+    # `post writer` now needs); measured 9,730.
+    "write": 9750,
     # 2026-09-24 (option gates, Task A3): discover 6,200 -> 7,300. Four gates (question
     # framings, journal tiers, data shortlist, ideas), each a wait instruction; measured 7,195.
     # 2026-09-24 (routing, Task B5): discover 7,300 -> 7,500. Ideate's novelty check now

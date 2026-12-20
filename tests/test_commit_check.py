@@ -27,8 +27,14 @@ class CommitCase(FixtureCase):
         git(self.t, "init", "-q", "-b", "main"); git(self.t, "add", "-A"); git(self.t, "commit", "-qm", "base")
         self.assertEqual(run("state", "init", root=self.t)[0], 0)
 
+    with_memo = True      # a model-chunk edit stages a strategy memo with it (core rule 18), unless a test says otherwise
     def ms(self): return self.t / MS
-    def edit(self, old, new): self.ms().write_text(self.ms().read_text().replace(old, new))
+    def memo(self, name="strategy_memo_2026-12-11_1200.md"):
+        d = self.t / "quality_reports" / "strategy" / "fixture"; d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(f"# Strategy memo\n\nAmended for the edit made {name}.\n"); git(self.t, "add", str(d / name))
+    def edit(self, old, new):
+        self.ms().write_text(self.ms().read_text().replace(old, new))
+        if self.with_memo and CHUNK_OLD in old + new + CHUNK_NEW and CHUNK_NEW in new: self.memo()
     def prose(self, sentence="A further plain sentence."): self.ms().write_text(self.ms().read_text() + "\n" + sentence + "\n")
     def stage(self, *p): git(self.t, "add", *p)
     def commit_plain(self, *p, msg="c"): git(self.t, "add", *p); git(self.t, "commit", "-qm", msg)
@@ -119,15 +125,35 @@ class TestCommitCheck(CommitCase):
         self.commit_plain(MS, FP, msg="unretrofit")
         self.assertIn("NOT-RETROFITTED", run("design", "status", root=self.t)[1])
 
-    def test_not_retrofitted_chunk_change_needs_no_cold_render(self):
-        self.unretrofit(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("cold render", out)
+    def test_not_retrofitted_fails_and_names_the_fix(self):
+        # Author ruling 2026-12-11 (supersedes 2026-09-28 for the design block).
+        self.unretrofit(); self.prose(); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out)
+        self.assertIn("design: NOT-RETROFITTED", out); self.assertIn("approve design sign", out)
 
-    def test_not_retrofitted_prose_literal_warns_only(self):
-        # Author ruling 2026-09-28: unretrofitted papers fix prose findings on their own schedule.
+    def test_not_retrofitted_chunk_change_needs_cold_render(self):
+        self.unretrofit(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("cold render", out)
+
+    def exempt(self):
+        c = self.t / "CLAUDE.md"; c.write_text(c.read_text() + "design-exempt: begun before the pipeline\n")
+
+    def test_design_exempt_passes_the_design_line(self):
+        self.unretrofit(); self.exempt(); self.prose(); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("design:", out.split("WARN")[0])
+
+    def test_design_exempt_still_needs_cold_render(self):
+        self.unretrofit(); self.exempt(); self.edit(CHUNK_OLD, CHUNK_NEW); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("cold render", out)
+
+    def test_design_exempt_prose_literal_still_fails(self):
+        self.unretrofit(); self.exempt(); self.prose("The effect is 0.4372 percent."); self.stage(MS)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("commit-check: prose", out)
+
+    def test_not_retrofitted_prose_literal_fails(self):
         self.unretrofit(); self.prose("The effect is 0.4372 percent."); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out)
-        self.assertIn("WARN (not retrofitted) prose:", out); self.assertNotIn("commit-check: prose", out)
+        rc, out = self.cc(); self.assertEqual(rc, 1, out)
+        self.assertIn("commit-check: prose", out); self.assertNotIn("WARN (not retrofitted)", out)
 
     def test_not_retrofitted_structure_and_staging_still_gate(self):
         self.unretrofit(); self.prose("See @fig-nope.\n"); self.stage(MS)
@@ -188,15 +214,12 @@ class TestCommitCheck(CommitCase):
         rc, out = self.cc(); self.assertEqual(rc, 1, out); self.assertIn("0.9191", out); self.assertNotIn(".commit-check-", out)
         self.assertFalse(list(self.t.glob(".commit-check-*")))
 
-    def test_amendments_need_table_chunk(self):
+    def test_amendments_need_no_table_in_the_manuscript(self):
         (self.t / "quality_reports" / "design_amendments.csv").write_text(
             "date,field,old,new,reason\n2026-01-01,cluster,a,b,why\n")
         self.commit_plain("quality_reports/design_amendments.csv")
         self.prose(); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 1); self.assertIn("tbl-design-changes", out)
-        self.ms().write_text(self.ms().read_text() + "\nSee @tbl-design-changes.\n\n```{r}\n#| label: tbl-design-changes\nx <- 1\n```\n")
-        self.receipt(); self.stage(MS)
-        rc, out = self.cc(); self.assertEqual(rc, 0, out)
+        rc, out = self.cc(); self.assertEqual(rc, 0, out); self.assertNotIn("design-changes", out)
 
 
 class TestRenderCold(CommitCase):
@@ -261,7 +284,7 @@ class TestGitHooks(CommitCase):
     def test_stale_commit_refused_then_settled(self):
         self.stale_setup(); self.install()
         rc, out = run("ledger", "add", "--creator", "writer-critic", "--report", "r.md",
-                      "--location", "s1", "--finding", "fix it", root=self.t); self.assertEqual(rc, 0, out)
+                      "--location", "s1", "--kind", "text", "--finding", "fix it", root=self.t); self.assertEqual(rc, 0, out)
         fid = out.split("added")[1].strip()
         rc, out = run("ledger", "close", fid, "--pending", root=self.t); self.assertEqual(rc, 0, out)
         self.prose(); git(self.t, "add", MS)

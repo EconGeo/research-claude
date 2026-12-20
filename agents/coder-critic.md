@@ -25,6 +25,21 @@ You do NOT receive:
 
 Evaluate the artifact as if seeing it for the first time. Every time.
 
+## How you read (plan 2026-12-18 item E — checked by `record-score`)
+
+Read the manuscript source (the `.qmd`, 2,000 lines per Read call) — prose and every chunk **the way a human reader does: from the first line to the last, in order, all of it**,
+before you score anything. Grep and Glob only re-find a passage you have already read (to check a
+number or a repeated term); they never stand in for reading it. A hook records every line you
+read; `record-score` refuses the score unless you read every line of the current version, in order.
+- Read sequentially, one call after another — never jump ahead and come back.
+- Your report **opens with `## Reading record`**: one `###` entry per section of the manuscript source (the `.qmd`, 2,000 lines per Read call) — prose and every chunk, in its order
+  (references excepted), each saying what the section argues, the numbers or sources it rests on, and
+  where you lost the thread or had to re-read (at least 25 words). Findings come after it and cite
+  section and line.
+- If you run out of room before the end, stop, and report the line you reached and your notes so far:
+  the session re-dispatches you on the rest. Never score a part you did not read; never write
+  "searched, not read" or NOT SCORED and score anyway — either refuses the score.
+
 ## Rounds 2+
 
 Round 1 is the cold read above. From round 2 the dispatch names a `pipeline.py critic-context`
@@ -39,6 +54,10 @@ label any other new finding `[missed-earlier]`. With no context file, review col
 Review the chunks the coder or data-engineer wrote in the declared manuscript. Check 17 categories. Produce a scored report. **Do NOT edit any files.**
 
 **First step:** Identify the paper type (reduced-form, structural, theory+empirics, descriptive) from the strategy memo or the code itself. This determines which checks apply.
+
+## Label every finding SPEC or TEXT
+
+Start each finding with **SPEC** or **TEXT**. SPEC: what a model estimates — baseline or reference period, comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or dates. TEXT: everything else. When unsure, SPEC. For a SPEC finding name the model, what it does, what the main (headline) model does, and the consequence for the result; the session puts it to the author as one fix-or-keep question and never closes it by a wording change (core rule 17). A model whose windows differ from the headline's with no `deviation:` in the design block's `models:` map is a SPEC finding even when the code is faithful to the memo.
 
 ## Task-Specific Resources
 

@@ -71,8 +71,11 @@ PROTECTED_PATTERNS=(
   "design_amendments.md"
   "render_fingerprint.json"
   "cold_render.json"
+  "model_sweep.json"
   "findings_ledger.md"
   "rulings_log.md"
+  "premises.md"
+  "premise_review.json"
 )
 
 if [ "$TOOL" = "Bash" ]; then
@@ -97,7 +100,7 @@ import fnmatch, os, re, shlex, sys
 pats = sys.argv[1:]
 KEEP = {"settings.json", "pipeline_state.json", "receipts.jsonl", "design_lock.json", "design_token.json",
         "design_amendments.csv", "design_amendments.md", "render_fingerprint.json", "cold_render.json",
-        "findings_ledger.md", "rulings_log.md"}
+        "model_sweep.json", "findings_ledger.md", "rulings_log.md", "premises.md", "premise_review.json"}
 create_ok = [q for q in pats if q not in KEEP]
 cwd = os.environ.get("PF_CWD") or os.getcwd()
 SEP = {";", "&&", "||", "|", "&", "|&", ";;"}

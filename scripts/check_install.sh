@@ -317,19 +317,26 @@ check_project() {
   # CLAUDE.md loads into every session; dated history in it gets asserted as current fact
   # (rules diet, docs/plans/2026-10-12_rule-diet.md). History belongs in the project's own docs history file.
   local cl; cl="$(wc -l < "$P/CLAUDE.md" 2>/dev/null | tr -d ' ')"; cl="${cl:-0}"
-  # Both CLAUDE.md caps FAIL once the paper is retrofitted (its manuscript carries a `design:`
-  # block, where the facts now live) and WARN before: the retrofit (Task 17 of the design-lock
-  # plan) is the step that moves them, and a re-link of an unretrofitted paper must stay green.
-  local retro=warn
+  # Both CLAUDE.md caps FAIL for any paper with a manuscript (author ruling 2026-12-11: a manuscript
+  # with no `design:` block fails the gates; the facts live in that block). Only a paper with no
+  # manuscript yet still WARNs. `retro` records whether the block is present, for helpers-current.
+  local retro=warn cap=bad
+  [[ "$decl" -eq 1 && -f "$P/$mf" ]] || cap=warn
   if [[ "$decl" -eq 1 && -f "$P/$mf" ]] && python3 -c '
 import sys; sys.path.insert(0, sys.argv[1]); import design_block as d
 sys.exit(0 if d.design_block(open(sys.argv[2], encoding="utf-8", errors="ignore").read()) is not None else 1)' "$RC/scripts" "$P/$mf" 2>/dev/null; then retro=bad; fi
-  local tail_note=""; [[ "$retro" == warn ]] && tail_note=" (fails once the manuscript has a design: block)"
+  local tail_note=""
+  [[ "$cap" == warn ]] && tail_note=" (fails once the paper has a manuscript)"
+  # A paper the author exempted from the design block (`design-exempt:` in CLAUDE.md, ruling
+  # 2026-12-11) keeps its design record in CLAUDE.md, so with no block there both caps only WARN.
+  local exempt=0; grep -qE '^design-exempt:[[:space:]]*[^[:space:]]' "$P/CLAUDE.md" 2>/dev/null && exempt=1
+  [[ "$exempt" -eq 1 && "$cap" == bad && "$retro" == warn ]] && { cap=warn; tail_note=" (design-exempt: the design record is CLAUDE.md)"; }
+  [[ "$exempt" -eq 0 && "$cap" == bad && "$retro" == warn ]] && tail_note=" — design: NOT-RETROFITTED: add a design: block to the manuscript front matter and have the author sign it in chat (\`approve design sign\`, core rule 13)"
   if [[ "$cl" -le 60 ]]; then ok claude-md-size "$cl lines"
-  else "$retro" claude-md-size "CLAUDE.md is $cl lines (cap 60) — move dated status and history to a history file under the project docs folder$tail_note"; fi
+  else "$cap" claude-md-size "CLAUDE.md is $cl lines (cap 60) — move dated status and history to a history file under the project docs folder$tail_note"; fi
   # A dated treatment/event or a hypothesis line in CLAUDE.md is a second, unsigned copy of the design.
   local facts; facts="$(grep -nEi '(treat(ment|ed)|event)[^.]{0,40}(19|20)[0-9]{2}-[0-9]{2}(-[0-9]{2})?|^[[:space:]]*[-*]?[[:space:]]*\**H[0-9]+\**[[:space:]]*[:.)]' "$P/CLAUDE.md" 2>/dev/null || true)"
-  [[ -z "$facts" ]] && ok claude-md-design-facts "none" || "$retro" claude-md-design-facts "design facts belong in the manuscript's design: block$tail_note: $(echo "$facts" | head -2 | tr '\n' ' ')"
+  [[ -z "$facts" ]] && ok claude-md-design-facts "none" || "$cap" claude-md-design-facts "design facts belong in the manuscript's design: block$tail_note: $(echo "$facts" | head -2 | tr '\n' ' ')"
 
   # The claim helpers are PASTED into the setup chunk (core rule 1: nothing sourced), so a fix to
   # templates/claims-helpers.R.txt reaches a paper only when it re-pastes. The block between the
@@ -351,6 +358,29 @@ PY
       current) ok helpers-current "pasted block equals the template" ;;
       absent) [[ "$retro" == bad ]] && warn helpers-current "manuscript has a design: block but no pasted claims helpers (retrofit Task 17 Step 4)" || ok helpers-current "not retrofitted" ;;
       *) bad helpers-current "pasted claims helpers differ from the template ($hv) — re-paste from .claude/templates/claims-helpers.R.txt" ;;
+    esac
+  fi
+
+  # The models helpers (templates/models-helpers.R.txt) are pasted the same way, and are needed only
+  # once the design: block carries a `models:` map (author ruling 2026-12-11): from then on the block
+  # between the markers must equal the template byte for byte.
+  if [[ "$decl" -eq 1 && -f "$P/$mf" && -f "$RC/templates/models-helpers.R.txt" ]]; then
+    local mh; mh="$(python3 - "$RC/scripts" "$P/$mf" "$RC/templates/models-helpers.R.txt" <<'PY'
+import re, sys
+sys.path.insert(0, sys.argv[1]); import design_block as d
+ms, tpl = open(sys.argv[2], encoding="utf-8", errors="ignore").read(), open(sys.argv[3], encoding="utf-8").read()
+dd = d.design_dict(ms) or {}
+if not dd.get("models"): print("not-needed"); sys.exit()
+block = re.compile(r"^# ---- models helpers.*?^# ---- end models helpers ----$", re.S | re.M)
+m = block.search(ms); t = block.search(tpl)
+print("absent" if not m else "current" if m.group(0) == t.group(0) else "stale")
+PY
+)"
+    case "$mh" in
+      current) ok models-helpers-current "pasted block equals the template" ;;
+      not-needed) ok models-helpers-current "design: block has no models: map yet" ;;
+      absent) bad models-helpers-current "design: block has a models: map but the manuscript has no pasted models helpers — paste .claude/templates/models-helpers.R.txt below the claims helpers and call rc_assert_windows() in each model chunk" ;;
+      *) bad models-helpers-current "pasted models helpers differ from the template — re-paste from .claude/templates/models-helpers.R.txt" ;;
     esac
   fi
 

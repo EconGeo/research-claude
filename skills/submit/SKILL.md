@@ -125,7 +125,9 @@ the state never stands in for them.
    nothing about a hallucinated citation or number, which is exactly what CoVe checks and nothing
    else does.
 3. Check score gate: `python3 .claude/scripts/pipeline.py score --gate submission` — FAILs on a
-   missing, failing, or since-deleted `verify_claims` result even at a qualifying score.
+   missing, failing, or since-deleted `verify_claims` result even at a qualifying score, and on a
+   missing or stale model sweep or an open spec defect (`/review --model-sweep`; core rule 19) —
+   run the sweep first, then put each open spec defect to the author as one fix-or-keep question.
 3.5. **Coverage check (R-133).** `pipeline.py score` weights only components that carry a
    score, so a PASS can rest on one scored component out of eight. Run
    `python3 .claude/scripts/pipeline.py state show` and list every component the paper
@@ -155,6 +157,7 @@ Step 3.5 and the cold-cache render are both there.
 - **Score >= 95 + every SCORED component >= 80. No exceptions.**
   `pipeline.py score` weights only components that carry a score, so a component nothing ever scored does not hold the gate closed — it silently is not in it. Run `pipeline.py state show` and confirm every component the paper actually has is present before treating a PASS as a submission decision.
 - **AI disclosure must be populated before submission.** `ai_use_log.md` must exist and have entries; the AI Use Statement must not be a placeholder. No exceptions.
+- **A model sweep must cover the model chunks as they stand, with no open spec defect.** `pipeline.py sweep status`; the `submission` gate refuses otherwise.
 - **`/verify-claims` must have recorded a passing result.** The `submission` gate refuses without a `verify_claims` entry whose report still exists on disk — a stale or deleted report reopens it.
 - **Don't skip verification.** Even if reports exist, check they're recent.
 - **If it fails, stop.** Don't generate materials for a failing paper.

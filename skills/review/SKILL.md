@@ -1,7 +1,7 @@
 ---
 name: review
 description: All quality reviews — routes to appropriate critics based on target file type and flags. Replaces the old paper-excellence, proofread, econometrics-check, review-r and review-paper commands.
-argument-hint: "[file path] Options: --peer [journal], --stress [journal], --methods, --theory [target], --proofread, --code [file], --replicate [language], --all, --yes"
+argument-hint: "[file path] Options: --peer [journal], --stress [journal], --methods, --theory [target], --proofread, --code [file], --replicate [language], --model-sweep, --all, --yes"
 allowed-tools: Read,Grep,Glob,Write,Bash,Agent
 ---
 
@@ -32,6 +32,7 @@ Read `.claude/rules/agents.md` before the first dispatch.
 - `--proofread` → **Manuscript polish** (writer-critic standalone, 6 categories)
 - `--code` `[file]` → **Code review** (coder-critic standalone, categories 5-17)
 - `--replicate` `[language]` → **Cross-language replication** (Coder re-implements the manuscript's estimation chunks + coder-critic + comparison against tolerances)
+- `--model-sweep` → **Model sweep** (read-only auditors per group of models, C1–C8; the standing gate for `pre writer` and `/submit final`)
 - `--all` or no file → **Paper excellence** (all critics in parallel + weighted score — theorist-critic included when a theory section is present)
 
 ---
@@ -44,7 +45,9 @@ reported. Its other FAIL lines are reported, not blocking: a review scores work 
 and adoption reviews unscored work. Before each critic dispatch run `pipeline.py dispatch-ok
 <critic>` (`PASSED-UNCHANGED`: no dispatch unless the author asked) and, from round 2,
 `critic-context <critic>`, naming its file in the prompt; after saving each report, one `ledger
-add` row per finding (`.claude/rules/agents.md` §3, §6).
+add` row per finding, each with `--kind spec|text` from the critic's SPEC/TEXT label
+(`.claude/rules/agents.md` §3, §6). A spec finding is then put to the author as one standalone
+fix-or-keep question (core rule 17, `.claude/rules/agents.md` §6); never bundled, never a wording choice.
 
 **Every route that dispatches writer-critic** (Comprehensive, `--proofread`, `--all`) first runs
 `python3 .claude/scripts/pipeline.py critic-inputs` and names the log path it prints in the
@@ -129,28 +132,10 @@ user can re-run with different combinations.
 is a ruling (core rule 16); a proposal touching `design:` is a hard stop until the author approves
 `design unlock` in chat.
 
-### R&R Second Round (`--peer --r2 [journal]`)
+### R&R Second Round (`--peer --r2 [journal]`) and Hostile Stress Test (`--stress [journal]`)
 
-Continues the review cycle after the author has revised the paper.
-
-1. **Load prior review state** — read the previous referee reports and editorial decision from
-   `quality_reports/peer_review_<manuscript-stem>/`
-2. **Dispatch with `--r2`** (or `--r3`). The editor and both referee agents own the rest: skip the
-   desk review, reuse the round-1 dispositions and peeves, classify each prior concern as
-   Resolved / Partially resolved / Not addressed, and narrow the decision options by round.
-   Max 3 rounds — the editor's patience runs out, just like real life.
-3. **Append the round prompt** from `.claude/skills/review/templates/peer-review-prompts.md`
-4. **Save reports** with an `_r2` or `_r3` suffix to `quality_reports/peer_review_<manuscript-stem>/`
-   (e.g. `editorial_decision_r2.md`)
-
-### Hostile Stress Test (`--stress [journal]`)
-
-Phases 1–2 as in `--peer`, dispatched with `--stress`: the editor forces both referees to SKEPTIC
-and doubles the critical peeves; append the hostile block from
-`.claude/skills/review/templates/peer-review-prompts.md` to each referee prompt. Phase 3 returns a
-concern-list gauntlet, **not** an `editorial_decision.md`, so this mode **records no score**
-(deliberate, as `--replicate`). Session saves to
-`quality_reports/peer_review_<manuscript-stem>/stress_gauntlet.md`. Pre-submission only.
+Procedures: `.claude/skills/review/templates/peer-review-rounds.md` (read it before either route). `--r2`/`--r3` saves
+`_r2`/`_r3` reports beside the round-1 ones; `--stress` records no score and saves `stress_gauntlet.md`.
 
 ### Code Review (`--code` or auto-detect .R/.py/.jl/.qmd under `scripts/acquire/` or `explorations/`)
 
@@ -209,6 +194,15 @@ Dispatch **writer-critic** standalone:
 - 6 categories: structure, claims-evidence, ID fidelity, writing, grammar, render
 - Returns text; session saves to `quality_reports/reviews/writer-critic_<date>.md`
 
+### Model Sweep (`--model-sweep`)
+
+The standing gate behind core rule 19 (`pre writer`, `/submit final`). Run before the writer stage, after any
+model-chunk change, and before submission. Steps, report format and ledger commands:
+`.claude/skills/review/templates/model-sweep-checklist.md` — read it first. In short: one **model-auditor** per group of
+models (from the design block's `models:` map), reports saved to `quality_reports/audits/model_sweep_<date>_<group>.md`,
+a `_SUMMARY.md`, every defect added with `ledger add --kind spec|text --model <id>`, then
+`pipeline.py sweep record --summary <summary>`. Each open SPEC defect goes to the author as its own question. Records no score.
+
 ### Cross-Language Replication (`--replicate [language]`)
 Coder re-implements the manuscript's estimation chunks in `explorations/replicate_<language>.qmd`;
 coder-critic reviews; compare against the tolerances and known divergence sources in
@@ -240,5 +234,6 @@ Verifier score maps to 0 (FAIL) or 100 (PASS).
 | Causal Audit | Yes | 80 commit |
 | Theory | Yes (conditional) | 80 commit — counted only with a `# Theory` heading |
 | Replication | Yes | 0/100 from the verifier (inside Comprehensive) |
+| Model Sweep | Yes | `pre writer` and `/submit final` need a recorded sweep covering the current model chunks and no open spec defect; records no score |
 | Proofread | Yes (paper), Advisory (talks) | 80 commit |
 

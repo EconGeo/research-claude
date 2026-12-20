@@ -183,3 +183,33 @@ check, and `pre` for the manuscript component only — a stale strategy or refer
 there, never blocking). A fix made while review is stale is closed with `ledger close ID --pending`
 and settles to the commit that ends the stale window. A decline or a proposal decision is a
 ruling and is logged (core rule 16).
+
+**Spec or text (core rule 17).** Every critic finding carries a label, SPEC or TEXT, and the
+session passes it to `ledger add --kind spec|text`. strategist-critic, coder-critic, writer-critic
+and the referees label each finding; when unsure it is SPEC. For each open spec finding the
+session asks the author one standalone question in this form, and only this form: "Model X does Y;
+the main model does Z; consequence: …; fix or keep?" Ask it as a question dialog (AskUserQuestion),
+one single-select question per finding, options `Fix F-NNN` and `Keep F-NNN`, answers never filled
+in by the session. Bundling it with other items, or asking whether the text may say something, is
+the failure this rule exists for. A spec finding is closed by a fix or by the author's keep — the
+dialog's `Keep F-NNN`, or the typed line `approve keep: F-NNN: <words>` — never by a disclosure.
+
+## 7. Critics read the whole paper (plan 2026-12-18, item E)
+
+A critic or referee scores only what it read, start to finish, in order — not what it searched.
+`record-score` enforces it for manuscript (writer-critic), code (coder-critic), strategy
+(strategist-critic, the newest memo) and referees (domain- and methods-referee): read-gate records
+every page or line a reader reads, and the score is refused unless the reader read every page of
+the rendered PDF (the manuscript source when the paper is not rendered to PDF; the source for
+coder-critic) **of the current bytes, since that component's previous score, in order**, and its
+report opens with a `## Reading record` — one entry per section, in order, saying what it argues.
+A report that marks a category NOT SCORED or says it searched instead of reading is refused too.
+
+The dispatching session:
+- renders first (`pipeline.py critic-inputs`) and names the PDF in the dispatch;
+- dispatches the reader in the foreground and gives it nothing that replaces reading (no summary
+  of the paper, no list of places to look);
+- when `record-score` refuses for unread pages, re-dispatches the same critic on the unread pages
+  with its reading record so far, then records the score once the read is complete — never a
+  partial read, never a score typed in without one;
+- reports the cost: a full read of a long paper per critic per round is large, and accuracy wins.

@@ -24,9 +24,12 @@ python3 .claude/scripts/pipeline.py pre coder
 ```
 **Design sign-off before the first chunk.** If the manuscript has a `design:` block that is not
 signed (`design status` prints UNSIGNED), run the power and size explorations
-(`explorations/power.qmd`, `explorations/size.qmd`), copy their results into `design.checks`, show
-the author the block, and ask them to approve with the line `approve design sign` in their own
-message (core rule 13). Only after that message run `pipeline.py design sign --signer <author>`,
+(`explorations/power.qmd`, `explorations/size.qmd`), copy their results into `design.checks`, run
+dispatch premise-critic and record its review, then `pipeline.py premise gate` (every premise
+`design.premises` names VERIFIED and CONFIRMED by a review of the block as it stands — see
+`/strategize` Step 3b's template; `design sign` refuses otherwise), show
+the author the block, and ask them to approve in a question dialog with the option `Sign design`
+(or the line `approve design sign` in their own message; core rule 13). Only after that answer run `pipeline.py design sign --signer <author>`,
 then `pre coder`. Wrangling (Step 2) waits for signing too — `pre coder` fails on UNSIGNED — and
 no chunk is dispatched before the block is signed; the power and size explorations read the raw
 data directly. An unattended run
@@ -61,7 +64,7 @@ It returns its report as text; session saves it to
 `quality_reports/reviews/coder-critic_<date>.md` first, then records its score:
 `python3 .claude/scripts/pipeline.py state record-score code <score> --critic coder-critic --deductions <total> --report quality_reports/reviews/coder-critic_<date>.md`.
 Then add one ledger row per finding in the report:
-`python3 .claude/scripts/pipeline.py ledger add --creator <creator> --report <report path> --location <chunk or line> --finding "<finding>"`.
+`python3 .claude/scripts/pipeline.py ledger add --creator <creator> --report <report path> --location <chunk or line> --kind spec|text --finding "<finding>"` (`--kind` from the critic's SPEC/TEXT label).
 Three rounds maximum (`pipeline.py state strike data-engineer` after each failing round;
 escalation target from the registry).
 
@@ -70,8 +73,8 @@ Dispatch **coder**: `estimate-*`, `robustness-*`, `tbl-*`, `fig-*` chunks per
 `.claude/skills/analyze/templates/chunk-structure.md`; render clean; prose check clean. Log,
 run `dispatch-ok` and `critic-inputs` (and `critic-context` from round 2), dispatch
 **coder-critic** with the log path, save its returned report to
-`quality_reports/reviews/coder-critic_<date>.md`, record the score, then add one `ledger add` row
-per finding. Three rounds maximum
+`quality_reports/reviews/coder-critic_<date>.md`, record the score, then add one `ledger add --kind spec|text` row
+per finding; each open SPEC finding goes to the author as its own fix-or-keep question (core rule 17). Three rounds maximum
 (`pipeline.py state strike coder` after each failing round; escalation target from the registry).
 
 ### Step 4: What coder-critic checks

@@ -168,6 +168,8 @@ agents:
         file: quality_reports/strategy/*/strategy_memo_[0-9]*.md
         heading: Threats
         select: newest
+      - type: premises
+        stage: strategy
     critic: strategist-critic
     escalation_target: user
     component: strategy
@@ -175,6 +177,7 @@ agents:
     conditional: false
     writes:
       - quality_reports/strategy/
+      - quality_reports/memo_amendments/
 
   strategist-critic:
     role: critic
@@ -273,6 +276,8 @@ agents:
         component: strategy
         min: 80
       - type: design-lock
+      - type: premises
+        producer: /strategize
     produces:
       - type: chunk
         label_glob: tbl-*
@@ -325,9 +330,14 @@ agents:
         producer: /analyze
       - type: render
       - type: design-lock
+      - type: model-sweep
+        producer: /review
     produces:
       - type: render
       - type: prose-check
+      - type: citation-sources
+      - type: verify-claims
+        producer: /verify-claims
     critic: writer-critic
     escalation_target: user
     component: manuscript
@@ -520,6 +530,44 @@ agents:
     parallel_group: extraction
     requires: []
     produces: []
+    critic: none
+    escalation_target: user
+    component: none
+    quality_weight: 0
+    conditional: false
+    writes: []
+
+  # Read-only auditor for `/review --model-sweep` (core rule 19): one dispatch per group of models, the
+  # C1–C8 checklist, a report returned as text; the session saves it under quality_reports/audits/.
+  model-auditor:
+    role: infrastructure
+    kind: agent
+    parallel_group: audit
+    requires: []
+    produces:
+      - type: path
+        glob: quality_reports/audits/model_sweep_*_*.md
+        producer: /review
+    critic: none
+    escalation_target: user
+    component: none
+    quality_weight: 0
+    conditional: false
+    writes: []
+
+  # Independent premise challenger (plan 2026-12-18, A4; author decision D1): before `design sign`, does its
+  # own searches (ZotPilot, web, archives) against every registered premise and lists unregistered ones. Read-only
+  # with web and ZotPilot tools; the session saves the report and records it with `pipeline.py premise review`,
+  # which the `premises` predicate and `design sign` require (bound to the registry and design: block as they stand).
+  premise-critic:
+    role: infrastructure
+    kind: agent
+    parallel_group: strategy
+    requires: []
+    produces:
+      - type: path
+        glob: quality_reports/reviews/premise-critic_*.md
+        producer: /strategize
     critic: none
     escalation_target: user
     component: none

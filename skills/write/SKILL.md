@@ -65,7 +65,7 @@ Based on `$ARGUMENTS`:
 #### 4. Dispatch writer
 **Before dispatching for `intro`, `abstract` or `full`,** run GATE 1's **Option gate** (read `.claude/rules/option-gates.md` first): 5–8 hooks / contribution statements (contribution statements only for `abstract`), columns *hook*, *contribution sentence*, *closest paper it answers*; `--yes` takes rank 1. The pick goes to the writer as the intro's first paragraph (or the abstract's contribution).
 
-Dispatch **writer** with the paper type, the section, and the argument-move templates. It writes the section into the declared manuscript under its `#` heading; every number is an inline expression (INV-11). Standalone: `python3 .claude/scripts/pipeline.py log writer`.
+Dispatch **writer** with the paper type, the section, and the argument-move templates. It writes the section into the declared manuscript under its `#` heading; every number is an inline expression (INV-11); cited-work paraphrases are sourced, `/verify-claims` before `post writer` (`.claude/skills/write/templates/source-paraphrases.md`). Standalone: `python3 .claude/scripts/pipeline.py log writer`.
 
 #### 4b. Cleanup pass
 
@@ -85,7 +85,7 @@ scores it; do not fix and re-run before dispatching.
 
 Dispatch **writer-critic** in section mode. Returns report + Claim–Evidence Table as text;
 session saves to `quality_reports/reviews/writer-critic_<date>.md` and
-`quality_reports/reviews/claim_evidence_<project>_<date>.md`, records: `python3 .claude/scripts/pipeline.py state record-score manuscript <score> --critic writer-critic --deductions <total> --report <path> --scope section:<name>`. Then one `ledger add --creator writer` row per finding. Below 80 → writer fixes → critic re-reviews; `pipeline.py state strike writer` per failing round; strike three → User with a specific question. `/write humanize` gets the critic too, in proofread mode (below); `/write style-guide` is the only exempt mode (no prose).
+`quality_reports/reviews/claim_evidence_<project>_<date>.md`, records: `python3 .claude/scripts/pipeline.py state record-score manuscript <score> --critic writer-critic --deductions <total> --report <path> --scope section:<name>`. Then one `ledger add --creator writer --kind` row per finding. Below 80 → writer fixes → critic re-reviews; `pipeline.py state strike writer` per failing round; strike three → User with a specific question. `/write humanize` gets the critic too, in proofread mode (below); `/write style-guide` is the only exempt mode (no prose).
 
 #### 6. Present to user
 Only after the critic's score. Sections go through the drafting gates (`.claude/skills/write/templates/drafting-gates.md`), each gate closing with a score, pausing for approval at each:
@@ -133,7 +133,7 @@ language, style and communication categories) under its academic adaptation rule
 After the cleanup pass, run `dispatch-ok`/`critic-context` and `python3 .claude/scripts/pipeline.py critic-inputs` as in step 5, and dispatch **writer-critic** in **proofread mode** with the log path it prints (as in step 5) (categories 4, 5, 6, 8
 only: writing quality, format, render, notation — not section mode, which would score
 identification fidelity and claims-evidence on prose it never saw drafted). Returns text;
-session saves to `quality_reports/reviews/writer-critic_<date>.md`, records: `python3 .claude/scripts/pipeline.py state record-score manuscript <score> --critic writer-critic --deductions <total> --report <path> --scope section:<file>`. The `section:` prefix is mandatory — without it the score falls through to the component branch and overwrites the whole-manuscript score instead of scoping to this file. Add one `ledger add` row per finding, as in step 5. Below 80 → writer fixes → critic re-reviews; `pipeline.py state strike writer` per failing round; strike three → User with a specific question.
+session saves to `quality_reports/reviews/writer-critic_<date>.md`, records: `python3 .claude/scripts/pipeline.py state record-score manuscript <score> --critic writer-critic --deductions <total> --report <path> --scope section:<file>`. The `section:` prefix is mandatory — without it the score falls through to the component branch and overwrites the whole-manuscript score instead of scoping to this file. Add one `ledger add --kind` row per finding, as in step 5. Below 80 → writer fixes → critic re-reviews; `pipeline.py state strike writer` per failing round; strike three → User with a specific question.
 
 ---
 

@@ -23,9 +23,10 @@ class LedgerMixin:
     def ledger(self, *a):
         return run("ledger", *a, root=self.t)
 
-    def add(self, creator="writer", finding="bad claim", proposal=False):
+    def add(self, creator="writer", finding="bad claim", proposal=False, kind="text"):
         extra = ["--proposal"] if proposal else []
-        rc, out = self.ledger("add", "--creator", creator, "--report", "r.md", "--location", "sec 2", "--finding", finding, *extra)
+        rc, out = self.ledger("add", "--creator", creator, "--report", "r.md", "--location", "sec 2", "--kind", kind,
+                              "--finding", finding, *extra)
         self.assertEqual(rc, 0, out); return out.strip().split()[-1]
 
     def text(self, rel):
@@ -43,7 +44,7 @@ class TestLedger(LedgerMixin, FixtureCase):
         self.assertEqual([r["status"] for r in self.rows()], ["open", "open"])
 
     def test_add_unknown_creator_exits_2_naming_valid_ones(self):
-        rc, out = self.ledger("add", "--creator", "wrtier", "--report", "r.md", "--location", "x", "--finding", "y")
+        rc, out = self.ledger("add", "--creator", "wrtier", "--report", "r.md", "--location", "x", "--kind", "text", "--finding", "y")
         self.assertEqual(rc, 2, out)
         self.assertIn("unknown creator 'wrtier'", out)
         for name in ("writer", "coder", "strategist"): self.assertIn(name, out)

@@ -23,7 +23,10 @@ WANTED = [
     ("PreToolUse", "Write|Edit|Bash", "design-guard.py"),
     ("PostToolUse", "Read|Edit|Write", "read-gate.py"),
     ("UserPromptSubmit", None, "design-token.py"),
+    ("PreToolUse", "AskUserQuestion", "design-token.py"),
+    ("PostToolUse", "AskUserQuestion", "design-token.py"),
     ("SessionStart", None, "stale-stages.py"),
+    ("SessionStart", None, "open-spec-findings.py"),
 ]
 
 

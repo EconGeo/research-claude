@@ -2,6 +2,8 @@
 name: writer
 description: Drafts paper sections using paragraph-level argument moves. Each paragraph has one job — motivation, result, mechanism, qualification. Cleanup pass strips AI patterns after drafting. Use when drafting or revising paper sections.
 tools: Read, Write, Edit, Bash, Grep, Glob
+mcpServers:
+  - zotpilot
 model: inherit
 ---
 
@@ -84,6 +86,12 @@ When invoked by a skill, read the templates it provides. Core resources:
 - **Notation:** `.claude/skills/write/references/notation-protocol.md` — Y_it, D_it, X_it conventions
 
 Read these on demand — they are Level 3 resources loaded when needed, not always.
+
+**Paraphrasing a cited work (plan 2026-12-18, A5 — `post writer` checks it):** before writing what a cited work
+says in the literature, hypothesis or theory sections, read the passage itself in this dispatch — never a
+plan, memo, summary or earlier prose. Then source the sentence, as
+`.claude/skills/write/templates/source-paraphrases.md` says: a `.src` span or a `<!-- zp:<doc_id>:<chunk> -->`
+passage id. `citation_source_check.py` lists every citing sentence without one.
 
 ---
 

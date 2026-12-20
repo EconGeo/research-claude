@@ -14,7 +14,9 @@ enforces; `[judgment]` marks one nothing checks.
    produces it. `[hook: script-guard]`
 3. **Read before you change or assert.** Before editing the manuscript, read all of it — above
    3,000 lines, the whole chunk or section you edit. Before stating what any file says, read it to
-   the end; a search hit is a location, not evidence. `[hook: read-gate for edits; script: source_check for tagged claims; judgment for the rest]`
+   the end; a search hit is a location, not evidence. A sentence citing a work in the literature,
+   hypothesis or theory sections names the passage read (`.src` or `<!-- zp:… -->`).
+   `[hook: read-gate for edits; script: source_check for tagged claims, citation_source_check at post writer; judgment for the rest]`
 4. **Every number in prose is an inline `` `r ` `` expression** (INV-11).
    `[script: prose_number_check.py]`
 5. **Exhibits, numbers and cross-references come from the renderer:** `tbl-`/`fig-` labelled
@@ -54,26 +56,51 @@ enforces; `[judgment]` marks one nothing checks.
 ## Design, results and review
 13. **The design lives in the manuscript's `design:` block, and the author signs it in chat.**
     The block holds hypotheses → model objects, treatment with a located source quote, sample,
-    inference rule, and the results of the power and size checks, which run in `explorations/`.
-    The author approves with one line of their own message — `approve design sign`, or
-    `approve design unlock: <reason>` — which issues a one-time token; only then does the
+    inference rule, a `headline:` model and a `models:` map giving every model's outcome,
+    comparison, baseline and post windows, seasonality method and chunk labels (rule 17), and
+    the results of the power and size checks, which run in `explorations/` and are printed as
+    information only — they never block `design sign`.
+    The author approves by choosing `Sign design` or `Unlock design: <their reason>` in a
+    question dialog the session asks, or with one line of their own message (`approve design sign`,
+    `approve design unlock: <reason>`); either issues a one-time token, and only then does the
     session run `pipeline.py design sign|unlock`. Every amendment is recorded in
-    `quality_reports/design_amendments.csv` and disclosed by a `tbl-design-changes` chunk.
+    `quality_reports/design_amendments.csv`, an internal working record: it is never printed or
+    described in the paper, the response letter or any other submitted document.
+    The block's `premises:` list names the registered premises it rests on (treatment status, dates, coverage,
+    rules); `design sign` and `pre coder` refuse while any is not VERIFIED in `quality_reports/premises.md`
+    (`pipeline.py premise add|challenge|verify|gate`; untreated/absent premises need a recorded challenge), or
+    until a `premise-critic` review of the registry and block as they stand finds every premise CONFIRMED
+    and none unregistered (`pipeline.py premise review`).
     Adjusting a model after seeing results is normal; recording it is what is required.
+    A manuscript with no `design:` block fails the gates (`design status`, the design-lock
+    predicate, commit-check, check_install) — author ruling 2026-12-11 — unless the project
+    `CLAUDE.md` carries `design-exempt: <the author's reason>` (a paper begun before the pipeline;
+    state EXEMPT). Every other gate still applies to an exempt paper.
     `[hook: design-token, design-guard; script: design-lock predicate, commit-check]`
-    - **The approval line** is a whole line of the author's own message, trimmed and
+    - **The approval dialog** (preferred): the session asks with AskUserQuestion, one
+      single-select question per approval, the options carrying the fixed labels `Sign design`,
+      `Unlock design`, `Keep F-NNN` or `Approve sources: <id>[, <id>…]`, and never fills in the
+      answer itself (design-token refuses a call that arrives answered). The author's chosen label
+      issues the token; an unlock needs the author's reason, typed as `Unlock design: <reason>`
+      under Other or in the notes. A keep records the question, the chosen label and any notes
+      verbatim. A dialog approves one thing; two approval answers in one dialog issue nothing.
+    - **The approval line** (fallback) is a whole line of the author's own message, trimmed and
       case-insensitive, optionally ending in one `.`: exactly `approve design sign` (nothing
       after it — `approve design sign: …` does not count), or `approve design unlock: <reason>`
       (the reason is required and recorded verbatim), or `approve sources: <id>[, <id>…]` (one-word
-      ids; it issues the token for `pipeline.py sources approve`, see `quarto-word.md`). A line inside a fenced code block or
+      ids; it issues the token for `pipeline.py sources approve`, see `quarto-word.md`), or
+      `approve keep: F-NNN: <the author's own words>` (rule 17; it issues the token for `pipeline.py
+      ledger keep F-NNN`, which records those words verbatim). A line inside a fenced code block or
       starting with `>` does not count; a message must carry exactly one approval line.
-    - **The token is fresh** only if the author's most recent message issued it, it is at most
+    - **The token is fresh** only if the author's most recent message or dialog answer issued it,
+      no later message of theirs revoked it, it is at most
       30 minutes old and unused, and it is for that operation and for the `design:` block as it
       stood at approval (a sources token: for exactly its ids, and for those claims, registry entries
       and source files as they stood). One successful `sign`, `unlock` or
       `sources approve` spends it.
-    - **A session never submits an approval line itself** — design-guard refuses a nested
-      `claude` command carrying one.
+    - **A session never submits an approval itself** — design-guard refuses a nested `claude`
+      command carrying an approval line, and design-token refuses a dialog with pre-filled answers.
+      Headless `claude -p` has no dialog, so an unattended run cannot approve.
 14. **Every result word is bound to the model:** helper output (`rc_sig`, `rc_stars`, `rc_dir`,
     `rc_cmp`, `rc_num`, `rc_pct`, pasted into the setup chunk from
     `.claude/templates/claims-helpers.R.txt`), a raw inline `if`, or a typed word in a sentence
@@ -93,3 +120,24 @@ enforces; `[judgment]` marks one nothing checks.
     the `design:` block. Write those with `pipeline.py question add` to
     `quality_reports/questions_for_author.md` and stop that line of work.
     `[judgment; script: ledger rulings]`
+17. **A model-specification finding is the author's to fix or keep, never disclosed away.**
+    Every ledger row has a kind: `spec` (what a model estimates — baseline or reference period,
+    comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or
+    dates) or `text` (everything else); critics label each finding SPEC or TEXT. A spec row closes
+    only as fixed (`ledger close ID --sha` of a commit that changed model chunks, or `--chunk`)
+    or kept (`ledger keep ID` after the author chooses `Keep F-NNN` in the dialog, or types
+    `approve keep: F-NNN: <words>`); a wording
+    change, `--pending` and `decline` are refused. The session puts each open spec finding to the
+    author as one standalone dialog question — "Model X does Y; the main model does Z;
+    consequence: …; fix or keep?", options `Fix F-NNN` and `Keep F-NNN` — never bundled with
+    other items, never phrased as a wording choice. A spec
+    finding open over 7 days blocks commits; the SessionStart hook lists them.
+    `[script: pipeline.py ledger, commit-check; hook: design-token, open-spec-findings; judgment: the question]`
+18. **A decision that changes a model updates the strategy memo in the same commit.** A commit
+    that changes model-chunk code (labels from `model-chunk-prefixes:` in `CLAUDE.md`; default
+    `estimate-, robustness-, est-, perm-, boot-, size-, spec-`) must also stage a memo under
+    `quality_reports/strategy/` or an amendment file under `quality_reports/memo_amendments/`.
+    `[script: commit-check]`
+19. **The model sweep is a standing gate.** `pre writer` and `/submit final` fail unless
+    `/review --model-sweep` has been recorded (`pipeline.py sweep record`) over the model chunks as
+    they now stand, and the ledger holds no open spec defect. `[script: model-sweep predicate, score --gate submission]`

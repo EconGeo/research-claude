@@ -96,6 +96,18 @@ design:
   sample: ["…rule…", "…rule…"]
   hypotheses:
     H1: {estimand: "…", outcome: y, spec: m_h1, direction: negative}
+  headline: M1
+  models:                       # every model's comparison spec; checked at signing
+    M1: {outcome: y, comparison: synthetic-control, baseline: ["2023-08/2024-09"], post: ["2024-10/2025-09"], seasonality: month-fe, chunks: [estimate-main]}
+    M2: {outcome: y, comparison: within-unit, baseline: ["2023-08/2024-09"], post: ["2024-10/2025-09"], seasonality: none, chunks: [robustness-within], reference: headline}
+    M9:
+      outcome: y
+      comparison: cross-zip
+      baseline: ["2024-07"]
+      post: ["2024-10/2025-09"]
+      seasonality: none
+      chunks: [est-exposure]
+      deviation: {decision: D-63, reason: "…why the author chose this baseline…"}
   checks:
     power: {mde: 0.021, target_effect: 0.03, file: explorations/power.qmd}
     size:  {rejection_at_0.10: 0.104, reps: 1000, file: explorations/size.qmd}
@@ -110,10 +122,23 @@ manuscript states the treatment (without the span, no comment); the author appro
 Each hypothesis names its model object on `spec:`; `rc_fingerprint()` stops when that object is
 missing.
 
+**The `models:` map** lists every model once: `outcome`, `comparison`, `baseline` and `post`
+windows (`"first/last"` strings, or one value), `seasonality`, the `chunks` that estimate it, and
+either `reference: headline` (windows identical to the `headline:` model's) or `deviation:
+{decision, reason}` naming the author's decision. Signing the block refuses a model with a
+missing field, a chunk label the manuscript lacks, or a baseline or post window that differs from
+the headline's with no `deviation:`, naming the model and both windows. Each model chunk then calls
+`rc_assert_windows("M9", baseline = rc_window(…), post = rc_window(…))` (pasted from
+`.claude/templates/models-helpers.R.txt`, below the claims helpers; `check_install` fails
+`models-helpers-current` when the block differs), so the code cannot drift from the signed block.
+
 **Power and size checks** are `explorations/power.qmd` and `explorations/size.qmd`. Their results
-are copied into `design.checks` before signing (`pipeline.py design sign` refuses without both
-entries and their files), and they are re-run on an amendment that touches the inference rule,
-the sample, the treatment or an outcome. A check chunk never goes in the manuscript (core rule 2).
+are copied into `design.checks` before signing and are printed by `design status` and at signing
+as information only: signing still requires both entries and their files under `explorations/`,
+but no longer refuses an MDE above the target effect or a size outside 0.07–0.13 (author ruling
+2026-12-11). Re-run them on an amendment that touches the inference rule, the sample, the
+treatment or an outcome; the amendment prints a note when they were not. A check chunk never goes
+in the manuscript (core rule 2).
 
 **The setup chunk** pastes the helpers from `.claude/templates/claims-helpers.R.txt` below the
 `library()` calls (pasted, never sourced; `check_install` fails `helpers-current` when the pasted
@@ -154,17 +179,9 @@ resolve under the root.
 `pipeline.py` compares that file with the fingerprint each score was earned under to decide which
 reviews a re-estimation reopens (core rule 15).
 
-**Design changes are disclosed in the paper.** Once `quality_reports/design_amendments.csv` has
-a row, the manuscript carries this chunk, cited in the prose with `@tbl-design-changes`; the
-author writes the prose around it:
-
-```r
-#| label: tbl-design-changes
-#| cache: false
-#| tbl-cap: "Changes to the research design"
-design_changes <- read.csv(here("quality_reports/design_amendments.csv"), stringsAsFactors = FALSE)
-knitr::kable(design_changes, col.names = c("Date", "Field", "Before", "After", "Reason"))
-```
+**Design changes stay out of the paper.** `quality_reports/design_amendments.csv` tracks every
+change to the design block for the author. No chunk reads it and no prose, table, response letter
+or other submitted document reports it (author ruling 2026-12-15).
 
 **Result words.** Every significance, direction, comparison or universality word beside a value
 is helper output (`rc_sig`, `rc_stars`, `rc_dir`, `rc_cmp`, `rc_num`, `rc_pct`), a raw inline
@@ -175,8 +192,8 @@ is helper output (`rc_sig`, `rc_stars`, `rc_dir`, `rc_cmp`, `rc_num`, `rc_pct`),
 **Run `pipeline.py render --cold` before committing a model-chunk change.** A warm cache can hide
 a chunk that no longer runs or an estimate that moved. The receipt binds the chunk code, not the
 file — the model chunks only (`estimate-*`, `robustness-*`), so a prose or build-chunk edit after the
-cold render needs no second one. The pre-commit check requires the receipt once the manuscript
-carries a `design:` block; before the retrofit it warns.
+cold render needs no second one. The pre-commit check requires the receipt; a manuscript with no
+`design:` block fails the check outright.
 
 ---
 

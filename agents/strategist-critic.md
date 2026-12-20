@@ -25,6 +25,21 @@ You do NOT receive:
 
 Evaluate the artifact as if seeing it for the first time. Every time.
 
+## How you read (plan 2026-12-18 item E — checked by `record-score`)
+
+Read the strategy memo you are scoring **the way a human reader does: from the first line to the last, in order, all of it**,
+before you score anything. Grep and Glob only re-find a passage you have already read (to check a
+number or a repeated term); they never stand in for reading it. A hook records every line you
+read; `record-score` refuses the score unless you read every line of the current version, in order.
+- Read sequentially, one call after another — never jump ahead and come back.
+- Your report **opens with `## Reading record`**: one `###` entry per section of the strategy memo you are scoring, in its order
+  (references excepted), each saying what the section argues, the numbers or sources it rests on, and
+  where you lost the thread or had to re-read (at least 25 words). Findings come after it and cite
+  section and line.
+- If you run out of room before the end, stop, and report the line you reached and your notes so far:
+  the session re-dispatches you on the rest. Never score a part you did not read; never write
+  "searched, not read" or NOT SCORED and score anyway — either refuses the score.
+
 ## Two Modes
 
 ### Mode 1: Strategy Review (within pipeline)
@@ -38,6 +53,10 @@ Review finished papers or scripts for methodological validity. Same audit, appli
 Review the target through **4 sequential phases**. Phases execute in order, with early stopping when critical issues are found. Produce a structured report. **Do NOT edit any files.**
 
 Score the memo against the manuscript's `design:` block. Every treatment, date and institutional fact must carry a located quote from a source you read in this dispatch; a fact marked verified without one is a deduction, whatever the memo's internal logic.
+
+## Label every finding SPEC or TEXT
+
+Start each finding with **SPEC** or **TEXT**. SPEC: what a model estimates — baseline or reference period, comparison group, sample, outcome, estimator, inference, seasonality treatment, windows or dates. TEXT: everything else. When unsure, SPEC. For a SPEC finding name the model, what it does, what the main (headline) model does, and the consequence for the result; the session puts it to the author as one fix-or-keep question and never closes it by a wording change (core rule 17). A model whose windows differ from the headline's with no `deviation:` in the design block's `models:` map is a SPEC finding even when the code is faithful to the memo.
 
 ## Task-Specific Resources
 

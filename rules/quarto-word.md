@@ -203,8 +203,8 @@ noticed.
   `tag_id,ref,claim_sha256,entry_sha256,file_sha256,approved_at` (`entry_sha256`: the registry
   entry's id, sentence, cleanup, label and page). Written only by
   `python3 .claude/scripts/pipeline.py sources approve <id>…`, which needs a fresh token from the
-  author's own line `approve sources: <id>[, <id>…]` (grammar and freshness: core rule 13; the ids
-  must equal the command's). The token records each claim, entry and source file as they stood at
+  author's dialog answer `Approve sources: <id>[, <id>…]` or own line `approve sources: <id>[, <id>…]`
+  (grammar and freshness: core rule 13; the ids must equal the command's). The token records each claim, entry and source file as they stood at
   the author's line; if any changed since, the command refuses and the author approves again.
   Never write the file by hand or from Bash.
 - **Five states:** APPROVED; UNREVIEWED; NEEDS REVIEW (claim text, registry entry or source file

@@ -8,7 +8,7 @@ message. The lock, the token and the record files (including quality_reports/sou
 written by `pipeline.py sources approve` with an `approve sources:` token) are written only by
 pipeline.py or the render.
 Bash writes to the manuscript are refused while signed (use Edit, which this hook can evaluate).
-A Bash command that invokes `claude` and contains the text `approve design` or `approve sources` is
+A Bash command that invokes `claude` and contains the text `approve design`, `approve sources` or `approve keep` is
 refused: a nested `claude -p` would fire UserPromptSubmit and self-issue the token. So is any `claude` fed its prompt
 by a `<` redirect, a heredoc or here-string, or a pipe (`cat f | claude -p`, `claude -p < f`),
 whatever the text: the prompt is then not on the command line to check. A Bash command that names
@@ -17,6 +17,9 @@ grep, git add/diff/…, or `pipeline.py sources approve`) with no `>` beside the
 `author_token` (the token module) is refused, and so is one that names `design_lock` beside an
 interpreter (python, perl, ruby, node, Rscript), which could write the lock directly. The author
 approves in their own chat message; a session never submits an approval line.
+The critics' read receipts (`quality_reports/reads/`, plan 2026-12-18 item E and A4) are written only by
+read-gate.py inside the hook process: an Edit or Write under that folder is refused, and so is a Bash
+command that names it beside a write form (redirect, tee, cp, mv, rm, sed/perl -i) or an interpreter.
 Known limit: every Bash check here is a text match on the command. A command assembled from
 variables or fragments (`c=claude; $c -p ...`, a path built from pieces) evades it, and so does an
 indirect writer (a script file that does the write, run by name). The token's binding to the
@@ -35,6 +38,8 @@ import design_block as db
 SIGN_RE = re.compile(r"pipeline\.py\b[^\n;&|]*\bdesign\s+(sign|unlock)\b")
 INPLACE_RE = r"(sed\s+-i|perl\s+-[a-z]*i|>>?|\btee\b|\bcp\b|\bmv\b)[^\n;&|]*{name}"
 CLAUDE_RE = re.compile(r"(?:^|[\s;&|(`/])claude(?=[\s;&|)`]|$)")
+READS_PATH_RE = re.compile(r"quality_reports/reads(?:/|\b)")
+READS_WRITE_RE = re.compile(r">|\b(?:tee|cp|mv|rm|install|dd|touch|ln)\b|\bsed\s+-i|\bperl\s+-[a-z]*i")
 INTERP_RE = re.compile(r"(?:^|[\s;&|(`/])(?:python[\d.]*|perl|ruby|node|Rscript)(?=[\s;&|)`]|$)")
 
 # `claude` as the command word of a pipeline stage: after env assignments and launch wrappers.
@@ -67,9 +72,9 @@ def writes_approvals(cmd: str) -> bool:
             return True
     return False
 
-PIPELINE_ONLY = {"design_lock.json", "design_token.json", "design_amendments.csv", "design_amendments.md",
+PIPELINE_ONLY = {"design_lock.json", "design_token.json", "dialog_pending.json", "design_amendments.csv", "design_amendments.md",
                  "source_approvals.csv",
-                 "render_fingerprint.json", "cold_render.json", "findings_ledger.md", "rulings_log.md"}
+                 "render_fingerprint.json", "cold_render.json", "model_sweep.json", "findings_ledger.md", "rulings_log.md", "premises.md", "premise_review.json"}
 
 def deny(msg):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -77,7 +82,7 @@ def deny(msg):
 
 # A Bash command that names none of these can trip no check below, so it returns before any
 # file is read (this hook runs on every Bash call; keep the common case to a regex).
-BASH_TRIGGER_RE = re.compile(r"design|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
+BASH_TRIGGER_RE = re.compile(r"reads|design|dialog_pending|claude|author_token|source_approvals|pipeline\.py|sed|perl|tee|cp|mv|>|\.qmd", re.I)
 
 def main() -> int:
     payload = json.load(sys.stdin); root = Path(os.environ.get("CLAUDE_PROJECT_DIR", "")).resolve()
@@ -85,10 +90,15 @@ def main() -> int:
     cmd = ti.get("command", "") if tool == "Bash" else ""
     if tool == "Bash" and not BASH_TRIGGER_RE.search(cmd): return 0
     if tool not in ("Bash", "Edit", "Write"): return 0
+    if tool in ("Edit", "Write") and READS_PATH_RE.search(Path(ti.get("file_path", "")).as_posix()):
+        deny("the read receipts in quality_reports/reads/ are written only by the read-gate hook."); return 0
+    if cmd and READS_PATH_RE.search(cmd) and (READS_WRITE_RE.search(cmd) or INTERP_RE.search(cmd)):
+        deny("the read receipts in quality_reports/reads/ are written only by the read-gate hook; a Bash command "
+             "may read them (cat, ls, jq) but not write, move or delete them, or name them beside an interpreter."); return 0
     if tool in ("Edit", "Write") and Path(ti.get("file_path", "")).name in PIPELINE_ONLY:
         deny(f"{Path(ti['file_path']).name} is written only by pipeline.py or the render."); return 0
-    if re.search(r"design_token\.json", cmd):
-        deny("the author token is written only by the design-token hook."); return 0
+    if re.search(r"design_token\.json|dialog_pending\.json", cmd):
+        deny("the author token and the dialog record are written only by the design-token hook."); return 0
     if re.search(r"\bauthor_token\b", cmd):
         deny("the author token module is run only by the design-token hook and pipeline.py."); return 0
     if writes_approvals(cmd):
@@ -100,7 +110,7 @@ def main() -> int:
              "(the prompt could carry an approval line); pass the prompt as an argument."); return 0
     if re.search(r"\bdesign_lock\b", cmd) and INTERP_RE.search(cmd):
         deny("design_lock.json is written only by pipeline.py; an interpreter command may not name it."); return 0
-    if cmd and CLAUDE_RE.search(cmd) and re.search(r"approve\s+(design|sources)", cmd, re.I):
+    if cmd and CLAUDE_RE.search(cmd) and re.search(r"approve\s+(design|sources|keep)", cmd, re.I):
         deny("a session never submits an approval line (a nested claude would self-issue the author "
              "token); the author approves in their own chat message."); return 0
     ms = db.manuscript_path(root)
