@@ -30,6 +30,9 @@ def pred(p) -> str:
                                        "or carries a `<!-- zp:<doc_id>:<chunk> -->` passage id (`citation_source_check.py`)")
     elif t == "verify-claims": s = ("`/verify-claims` passed on the manuscript as it stands, run by claim-verifier after the writer's "
                                     "last completion (`state record-verify-claims`)")
+    elif t == "journal-norms": s = ("the target journal's norms file (`target-journal:` in CLAUDE.md) is measured from 8 exemplars read "
+                                    "in full, the author approved the list and a model paper (`pipeline.py norms status`)")
+    elif t == "journal-form": s = ("no form measure beyond 1.5× the exemplars' range (`journal_form_check.py`)")
     elif t == "model-sweep": s = "a model sweep is recorded over the current model chunks and no spec finding is open"
     elif t == "ledger-closed": s = "no open finding-ledger row or undecided proposal for the creator"
     elif t == "any_of":  s = "any of: " + "; ".join(pred(q) for q in p["of"])

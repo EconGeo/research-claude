@@ -1,6 +1,6 @@
 # Plan: premise and journal-form gates (2026-12-18)
 
-**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). A4 built (premise-critic + `premise review`, same branch). A5 built (same branch). Open: B, C.
+**Status:** Decisions approved (author, 2026-12-18, §5a). A1–A3 built (`223e475`). E1–E5 built, with A6's NOT SCORED refusal (branch `feat/premise-gate`). A4 built (premise-critic + `premise review`, same branch). A5 built (same branch). B1–B4 built (branch `feat/journal-form`, from `feat/premise-gate`). Open: B5–B7, C.
 **Evidence:** `docs/audits/2026-12-18_nar-pogm4-forensics.md` (incidents with file:line; ✓ = spot-checked).
 **Governing instruction (author):** "structured, precise, and rigorous — even if it takes more time." When
 accuracy and speed conflict, the gate wins and the work waits.
@@ -218,6 +218,29 @@ is refused.
 
 **Cost:** a full read of a 90-page PDF per critic per round is large (not measured; measure on POGM4 in E1).
 Per the governing instruction, accuracy wins: the cost is reported, not cut.
+
+**B1–B4 built (2026-12-19).** `target-journal:` in CLAUDE.md (check_install WARNs when absent).
+`scripts/journal_norms.py` reads `quality_reports/references/<slug>_section_norms.md`, written by `/write norms`
+from `skills/write/templates/journal-norms.md`: an Exemplars table (8 keys, `depth` must be `full`), a Measures
+table with one column per exemplar (seven measures, a number or n/a per cell, six numbers per measure at least;
+ranges are computed, never typed) and an `order:` line of section types. The author approves the list
+(`Approve exemplars`, bound to the sorted keys) and picks a model paper among them (`Model paper: <key>`); both
+are recorded by `pipeline.py norms approve-exemplars|approve-model` in `quality_reports/journal_norms_approval.json`
+(design-guard refuses any other write). `pre writer` gains `journal-norms`; a list changed after approval fails it.
+`scripts/journal_form_check.py` measures pages and appendix pages (PDF, poppler), abstract words (YAML, else a
+`**Abstract**` paragraph), intro words and numbers, body/appendix exhibits and section order; PASS inside the
+range, WARN outside (deduction), FAIL beyond 1.5× (D4). It runs in `critic-inputs` and as `post writer`'s
+`journal-form` predicate. Rulings made while building, for the author to overrule:
+- "Results before hypotheses" is measured as `intro_numbers` against the exemplars' range, plus a WARN flag when a
+  hypotheses section follows an introduction that states numbers. Which inline numbers are *results* is not
+  decidable mechanically; a `stopifnot` guard expression counts as nothing.
+- Exemplar depth is self-declared (`full` / `partial: …`); unlike item E there is no read receipt for exemplar PDFs.
+- With no PDF the page measures FAIL, unless the YAML declares no PDF output (then WARN, not measured).
+- Section order is WARN only; back-matter headings (acknowledgements, data availability, references…) and the
+  appendix are not classified.
+Regression case: 91 pages with a 58-page appendix and 40 appendix exhibits FAILs against JRER-like norms, and
+numbers in an introduction ahead of a hypotheses section are flagged (`tests/test_journal_form.py`; shipped
+fixture runs the approval and `pre writer`).
 
 ### C. Loop stop (from the memo; lower cost in the record)
 

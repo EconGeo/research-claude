@@ -22,6 +22,7 @@ import qmd_chunks
 import source_check
 import premise_registry as prem
 import read_receipts as rr
+import journal_norms as jn
 
 STATE_REL = Path("quality_reports") / "pipeline_state.json"
 LOG_REL = Path("quality_reports") / "agent_dispatch.jsonl"
@@ -408,6 +409,10 @@ def critic_inputs(root: Path) -> int:
         parts.append(f"## check_render.py {pdf.name} — " + (f"skipped: {out}" if crc is None else f"exit {crc}\n{out.rstrip()}"))
         summary.append("check_render " + ("skipped" if crc is None else f"exit {crc}"))
         parts.append("latex log: " + (f"passed {tex_log.name}" if extra else "absent"))
+    # plan 2026-12-18 B4: the form against the target journal's norms; writer-critic scores Journal form from it.
+    jrc, out = run_script(root, "journal_form_check.py", rel, "--root", str(root))
+    parts.append(f"## journal_form_check.py {rel} — " + (f"skipped: {out}" if jrc is None else f"exit {jrc}\n{out.rstrip()}"))
+    summary.append("journal-form " + ("skipped" if jrc is None else f"exit {jrc}"))
     log.write_text("\n\n".join(parts) + "\n")
     print(" · ".join(summary)); print(f"critic-inputs: {log.relative_to(root)}"); return 0
 
@@ -786,6 +791,18 @@ def evaluate(pred: Dict[str, Any], ctx: Ctx, post: bool = False) -> Tuple[bool, 
         return not probs, ("premises: every premise the design rests on is VERIFIED" if not probs else
                            "premises: " + "; ".join(probs[:4]) + (f" (+{len(probs)-4} more)" if len(probs) > 4 else "")
                            + " — `pipeline.py premise gate` lists them")
+    if t == "journal-norms":
+        # plan 2026-12-18 B3: no draft before the target journal's norms are measured from approved exemplars.
+        probs, warns = jn.gate(root)
+        if probs: return False, "journal-norms: " + "; ".join(probs[:4]) + (f" (+{len(probs)-4} more)" if len(probs) > 4 else "") + " — `pipeline.py norms status` lists them"
+        return True, "journal-norms: norms measured from the approved exemplars, model paper approved" + "".join(f" (WARN {w})" for w in warns)
+    if t == "journal-form":
+        # plan 2026-12-18 B4 / D4: a measure beyond 1.5x the exemplars' range fails the writer stage.
+        rc, out = run_script(root, "journal_form_check.py", str(ctx.ms.relative_to(root)), "--root", str(root))
+        if rc is None: return False, "journal-form: " + out
+        fails = [l[5:] for l in out.splitlines() if l.startswith("FAIL ")]
+        return rc == 0, ("journal-form: no measure far outside the exemplars' range" if rc == 0 else
+                         f"journal-form: {len(fails)} FAIL, first {fails[0] if fails else out.strip()[:200]} — `pipeline.py norms form` lists them")
     if t == "ledger-closed":
         import findings_ledger as fl
         b = fl.blocking(root / fl.LEDGER_REL, ctx.agent or "")
@@ -821,6 +838,41 @@ def run_preds(kind: str, agent: str, root: Path, reg) -> int:
         rc |= 0 if ok else 1
     print(f"{kind} {agent}: " + ("PASS" if rc == 0 else "FAIL"))
     return rc
+
+# ── journal norms (plan 2026-12-18, B1–B4) ───────────────────────────────────
+def norms_cmd(root: Path, a) -> int:
+    if a.op == "status":
+        probs, warns = jn.gate(root)
+        for w in warns: print("WARN " + w)
+        for p in probs: print("MISSING " + p)
+        print("norms: " + ("PASS" if not probs else "FAIL")); return 1 if probs else 0
+    if a.op == "form":
+        rc, out = run_script(root, "journal_form_check.py", str(declared_manuscript(root).relative_to(root)), "--root", str(root))
+        print(out.rstrip()); return 1 if rc is None else rc
+    j, path, norms, probs = jn.load(root)
+    if probs: print(f"norms {a.op}: refused — " + "; ".join(probs)); return 1
+    ap = jn.read_approval(root) or {}
+    if (ap.get("journal") or "").casefold() != j.casefold(): ap = {"journal": j}
+    if a.op == "approve-exemplars":
+        lp = jn.list_problems(root, norms)
+        if lp: print("norms approve-exemplars: refused — " + "; ".join(lp)); return 1
+        keys = jn.exemplar_keys(norms); h = jn.exemplars_hash(keys)
+        ok, msg = tok.consume(root, "exemplars", h)
+        if not ok: print(f"norms approve-exemplars: refused — {msg}"); return 1
+        ap.update({"journal": j, "exemplars": keys, "exemplars_sha256": h, "exemplars_at": now(), "exemplars_token": msg})
+        if ap.get("model") and ap["model"] not in keys: ap.pop("model", None); print("norms: the approved model paper is no longer an exemplar — approve a model paper again")
+        jn.write_approval(root, ap); print(f"norms: exemplar list approved ({len(keys)} papers, {j})"); return 0
+    if a.op == "approve-model":
+        if not a.key: print("usage: norms approve-model <key>"); return 2
+        keys = jn.exemplar_keys(norms)
+        if a.key not in keys: print(f"norms approve-model: refused — {a.key} is not in the Exemplars table ({', '.join(keys)})"); return 1
+        if ap.get("exemplars_sha256") != jn.exemplars_hash(keys):
+            print("norms approve-model: refused — approve the exemplar list as it stands first"); return 1
+        ok, msg = tok.consume(root, "model", None, reason=a.key)
+        if not ok: print(f"norms approve-model: refused — {msg}"); return 1
+        ap.update({"model": a.key, "model_at": now(), "model_token": msg})
+        jn.write_approval(root, ap); print(f"norms: model paper {a.key} approved"); return 0
+    return 2
 
 # ── next: where the driver starts ───────────────────────────────────────────
 def stage_creators(reg, comp: str) -> List[str]:
@@ -1556,6 +1608,7 @@ def main() -> int:
     pp.add_argument("id", nargs="?"); pp.add_argument("--kind", choices=list(prem.KINDS)); pp.add_argument("--claim")
     pp.add_argument("--evidence"); pp.add_argument("--verdict", choices=list(prem.VERDICTS))
     pp.add_argument("--search", nargs=3, action="append", metavar=("PLACE", "QUERY", "FOUND")); pp.add_argument("--report")
+    nm = sub.add_parser("norms"); nm.add_argument("op", choices=["status", "form", "approve-exemplars", "approve-model"]); nm.add_argument("key", nargs="?")
     lg = sub.add_parser("log"); lg.add_argument("agent"); lg.add_argument("--source", default="skill")
     a = ap.parse_args(); root = Path(a.root).resolve()
     if a.cmd == "registry": return registry_check(root)
@@ -1578,6 +1631,7 @@ def main() -> int:
     if a.cmd == "design": return design_cmd(root, a)
     if a.cmd == "ledger": return ledger_cmd(root, a)
     if a.cmd == "premise": return premise_cmd(root, a)
+    if a.cmd == "norms": return norms_cmd(root, a)
     if a.cmd == "sweep": return sweep_cmd(root, a)
     if a.cmd == "ruling": return ruling_cmd(root, a)
     if a.cmd == "question": return question_cmd(root, a)

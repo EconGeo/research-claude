@@ -79,7 +79,7 @@ enforces; `[judgment]` marks one nothing checks.
     `[hook: design-token, design-guard; script: design-lock predicate, commit-check]`
     - **The approval dialog** (preferred): the session asks with AskUserQuestion, one
       single-select question per approval, the options carrying the fixed labels `Sign design`,
-      `Unlock design`, `Keep F-NNN` or `Approve sources: <id>[, <id>…]`, and never fills in the
+      `Unlock design`, `Keep F-NNN`, `Approve sources: <id>[, <id>…]`, `Approve exemplars` or `Model paper: <key>`, and never fills in the
       answer itself (design-token refuses a call that arrives answered). The author's chosen label
       issues the token; an unlock needs the author's reason, typed as `Unlock design: <reason>`
       under Other or in the notes. A keep records the question, the chosen label and any notes
@@ -90,7 +90,8 @@ enforces; `[judgment]` marks one nothing checks.
       (the reason is required and recorded verbatim), or `approve sources: <id>[, <id>…]` (one-word
       ids; it issues the token for `pipeline.py sources approve`, see `quarto-word.md`), or
       `approve keep: F-NNN: <the author's own words>` (rule 17; it issues the token for `pipeline.py
-      ledger keep F-NNN`, which records those words verbatim). A line inside a fenced code block or
+      ledger keep F-NNN`, which records those words verbatim), or `approve exemplars` / `approve model paper: <key>` (the
+      target journal's exemplar list and model paper, `pipeline.py norms approve-exemplars|approve-model`). A line inside a fenced code block or
       starting with `>` does not count; a message must carry exactly one approval line.
     - **The token is fresh** only if the author's most recent message or dialog answer issued it,
       no later message of theirs revoked it, it is at most

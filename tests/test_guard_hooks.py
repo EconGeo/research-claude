@@ -249,6 +249,17 @@ class TestReadGateLargeManuscript(TestReadGate.__bases__[0]):
         out = self.edit("intro 500")
         self.assertIn("lines 5-", out)
 
+    def test_front_matter_edit_needs_only_front_matter(self):
+        # L-016: an edit inside the YAML front matter needs lines 1..closing '---', not the
+        # whole first section up to the first heading.
+        text = self.ms.read_text().replace("# Introduction", "---\ntitle: x\ndesign: y\n---\nsetup line\nsetup line 2\n# Introduction", 1)
+        self.ms.write_text(text)
+        out = self.edit("design: y")
+        self.assertTrue(self.denied(out)); self.assertIn("1-4", out)
+        self.read(1, 4)
+        self.assertFalse(self.denied(self.edit("design: y")))
+        self.assertTrue(self.denied(self.edit("intro 500")))   # the body still needs its section
+
     def test_edit_spanning_two_sections_needs_both(self):
         self.read(1001, 3000)
         self.assertTrue(self.denied(self.edit("data 2999\n```\n# Results")))

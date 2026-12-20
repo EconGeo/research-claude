@@ -300,6 +300,8 @@ AP_ALLOW = {
     "quality_reports/deposit_manifest_*.md":      "/submit deposit output — not gated (Phase 3.5)",
     "quality_reports/data_tags/*":                "/ztp-data-tag pass reports — records, not gated",
     "quality_reports/critic_inputs/*.log":        "pipeline.py critic-inputs log handed to writer-critic — gitignored session mechanics, not gated (L-005)",
+    "quality_reports/references/*_section_norms.md": "/write norms output — gated by the `journal-norms` predicate (journal_norms.py), not a path glob (plan B2)",
+    "quality_reports/journal_norms_approval.json": "the author's exemplar and model-paper approval — written only by `pipeline.py norms` (plan B2)",
     "quality_reports/design_lock.json":           "design lock — written only by `pipeline.py design`",
     "quality_reports/design_amendments.csv":      "design amendment record — internal, never part of a submitted document",
     "quality_reports/design_amendments.md":       "design amendment record — internal, never part of a submitted document",
