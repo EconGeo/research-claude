@@ -162,8 +162,10 @@ quarto render manuscript_<project>.qmd --to docx   # Word output from the same f
 Quarto (1.9) wraps every cross-referenced float in a one-cell layout table whose XML breaks
 the Word schema: a flextable float leaves the cell ending in a `<w:tbl>`, and each caption
 gets two `<w:pPr>` blocks. Word then reports "unreadable content" and offers to recover.
-`.claude/scripts/fix_docx_floats.py` repairs both in place; the project's `_quarto.yml`
-runs it after every render:
+`.claude/scripts/fix_docx_floats.py` repairs both in place. It also removes the wrapper from
+any table float of 25 or more rows, because the wrapper cannot break across pages and leaves a
+near-empty page before a long table. The project's `_quarto.yml` runs the script after every
+render:
 
 ```yaml
 project:
